@@ -1,0 +1,29 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  dist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install cargo-dist
+        run: cargo install cargo-dist --locked
+
+      - name: Build release artifacts
+        run: cargo dist build --artifacts=local --target=x86_64-unknown-linux-gnu --target=x86_64-apple-darwin --target=aarch64-apple-darwin --target=x86_64-pc-windows-msvc
+
+      - name: Upload release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: target/distrib/*
+          generate_release_notes: true

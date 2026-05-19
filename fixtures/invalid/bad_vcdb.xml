@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ACES version="4.2">
+  <Header><ACESVersion>4.2</ACESVersion></Header>
+  <App action="A" id="1">
+    <BaseVehicle id="8888"/>
+    <PartType id="500"/>
+    <Part>BAD-BV</Part>
+  </App>
+</ACES>

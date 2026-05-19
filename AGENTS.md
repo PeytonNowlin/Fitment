@@ -1,0 +1,33 @@
+# Agent conventions (Fitment)
+
+## Project layout
+
+- `crates/fitment-core` — parser, model, validation checks, diff
+- `crates/fitment-refdb` — DuckDB schema, ASCII importers, queries
+- `crates/fitment-report` — human, JSON, SARIF formatters
+- `crates/fitment-cli` — `fitment` binary
+- `xtask` — fixture generation
+- `fixtures/` — synthetic test ACES XML and mini refdb ASCII
+- `schemas/` — vendored ACES 4.2 XSD (reference only for v0.1 subset validator)
+
+## Commands
+
+```bash
+cargo build --workspace
+cargo test --workspace
+cargo fmt --all
+cargo clippy --workspace -- -D warnings
+cargo run -p xtask -- generate-fixtures
+```
+
+## Rules
+
+- ACES 4.2 only for v0.1.
+- No AutoCare reference data in the repo.
+- Stable rule IDs: `FIT001`–`FIT099` in `fitment_core::rule`.
+- New checks implement `Check` trait and register in `pipeline`.
+- Do not add libxml2; XSD validation is a focused subset in `fitment-core::schema`.
+
+## Output formats
+
+Changing JSON or SARIF shape requires updating `docs/sarif.md`, snapshot tests, and the rule help URIs.

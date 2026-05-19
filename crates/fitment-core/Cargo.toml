@@ -1,0 +1,25 @@
+[package]
+name = "fitment-core"
+description = "ACES 4.2 validation engine for Fitment"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+quick-xml.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+fitment-refdb = { workspace = true, optional = true }
+
+[features]
+default = ["refdb"]
+refdb = ["dep:fitment-refdb"]
+
+[dev-dependencies]
+fitment-refdb = { workspace = true }
+insta.workspace = true

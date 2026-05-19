@@ -1,0 +1,26 @@
+---
+source: crates/fitment-report/tests/snapshot.rs
+expression: "format_validation(OutputFormat::Json, &report).unwrap()"
+---
+{
+  "tool": "Fitment",
+  "version": "0.1.0",
+  "aces_version": "4.2",
+  "file": "catalog.xml",
+  "app_count": 1,
+  "finding_count": 1,
+  "findings": [
+    {
+      "rule_id": "FIT001",
+      "severity": "error",
+      "message": "App requires BaseVehicle",
+      "location": {
+        "file": "catalog.xml",
+        "line": 10,
+        "column": 4,
+        "app_id": "42",
+        "byte_offset": 512
+      }
+    }
+  ]
+}

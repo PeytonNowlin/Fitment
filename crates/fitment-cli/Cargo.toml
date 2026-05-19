@@ -1,0 +1,23 @@
+[package]
+name = "fitment-cli"
+description = "Fitment ACES validator CLI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "fitment"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+fitment-core = { workspace = true }
+fitment-refdb = { workspace = true }
+fitment-report = { workspace = true }
+rayon.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

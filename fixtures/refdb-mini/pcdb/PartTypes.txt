@@ -1,0 +1,3 @@
+part_type_id|part_type_name
+500|Brake Pad
+999|Unknown

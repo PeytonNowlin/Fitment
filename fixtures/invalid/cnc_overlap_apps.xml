@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ACES version="4.2">
+  <Header><ACESVersion>4.2</ACESVersion></Header>
+  <App action="A" id="1">
+    <BaseVehicle id="1001"/>
+    <PartType id="500"/>
+    <Part>CNC-1</Part>
+    <Qualifier id="10"/>
+  </App>
+  <App action="A" id="2">
+    <BaseVehicle id="1001"/>
+    <PartType id="500"/>
+    <Part>CNC-1</Part>
+    <Qualifier id="10"/>
+  </App>
+</ACES>

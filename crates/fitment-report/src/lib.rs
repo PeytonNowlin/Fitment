@@ -1,0 +1,89 @@
+//! Output formatters for Fitment validation results.
+
+mod human;
+mod json;
+mod sarif;
+
+pub use human::format_human;
+pub use json::{format_json, format_ndjson};
+pub use sarif::format_sarif;
+
+use fitment_core::finding::Finding;
+use fitment_core::diff::DiffResult;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputFormat {
+    Human,
+    Json,
+    Ndjson,
+    Sarif,
+}
+
+impl OutputFormat {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.to_lowercase().as_str() {
+            "human" => Some(Self::Human),
+            "json" => Some(Self::Json),
+            "ndjson" => Some(Self::Ndjson),
+            "sarif" => Some(Self::Sarif),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ValidationReport {
+    pub tool: String,
+    pub version: String,
+    pub aces_version: String,
+    pub file: String,
+    pub app_count: usize,
+    pub finding_count: usize,
+    pub findings: Vec<Finding>,
+}
+
+pub fn format_validation(
+    format: OutputFormat,
+    report: &ValidationReport,
+) -> anyhow::Result<String> {
+    match format {
+        OutputFormat::Human => Ok(format_human(report)),
+        OutputFormat::Json => Ok(format_json(report)?),
+        OutputFormat::Ndjson => Ok(format_ndjson(&report.findings)?),
+        OutputFormat::Sarif => Ok(format_sarif(report)?),
+    }
+}
+
+pub fn format_diff_human(diff: &DiffResult) -> String {
+    let mut out = String::new();
+    for entry in &diff.added {
+        out.push_str(&format!(
+            "[added] {} part={:?} bv={:?}\n",
+            entry.app_id, entry.part, entry.base_vehicle_id
+        ));
+    }
+    for entry in &diff.removed {
+        out.push_str(&format!(
+            "[removed] {} part={:?} bv={:?}\n",
+            entry.app_id, entry.part, entry.base_vehicle_id
+        ));
+    }
+    for entry in &diff.modified {
+        out.push_str(&format!(
+            "[modified] {} part={:?} bv={:?}\n",
+            entry.app_id, entry.part, entry.base_vehicle_id
+        ));
+    }
+    out.push_str(&format!(
+        "Summary: {} added, {} removed, {} modified\n",
+        diff.added.len(),
+        diff.removed.len(),
+        diff.modified.len()
+    ));
+    out
+}
+
+pub fn format_diff_json(diff: &DiffResult) -> anyhow::Result<String> {
+    Ok(serde_json::to_string_pretty(diff)?)
+}

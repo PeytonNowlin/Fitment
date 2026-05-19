@@ -1,0 +1,3 @@
+base_vehicle_id|year_id|make_id|model_id
+1001|2020|1|1
+9999|2020|1|1

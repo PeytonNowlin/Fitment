@@ -1,0 +1,98 @@
+# CLI reference
+
+## `fitment validate`
+
+Validate an ACES 4.2 XML file.
+
+```bash
+fitment validate catalog.xml [--refdb PATH] [--format FORMAT] [--severity LEVEL] [--suppress FILE] [--threads N]
+```
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--refdb` | — | DuckDB reference database (VCdb/PCdb/Qdb) |
+| `--format` | `human` | `human`, `json`, `ndjson`, or `sarif` |
+| `--severity` | `warning` | Minimum severity: `error`, `warning`, `info`, `all` |
+| `--suppress` | — | `.fitment-ignore` suppression file |
+| `--threads` | — | Rayon thread pool size |
+
+Exit code `1` when any error-severity finding remains after suppression.
+
+## Rule IDs
+
+| ID | Name | Default severity |
+|----|------|------------------|
+| FIT001 | xsd-structure | error |
+| FIT002 | duplicate-app | warning |
+| FIT003 | overlap | warning |
+| FIT004 | cnc-overlap | warning |
+| FIT005 | vcdb-basevehicle | error |
+| FIT006 | vcdb-attributes | error |
+| FIT007 | pcdb-parttype-position | error |
+| FIT008 | qdb-qualifier | error |
+
+### FIT001 — xsd-structure
+
+ACES 4.2 structural validation: required elements, `ACESVersion`, `App` action codes.
+
+### FIT002 — duplicate-app
+
+Exact duplicate application records.
+
+### FIT003 — overlap
+
+Same part on the same base vehicle and part type appears more than once.
+
+### FIT004 — cnc-overlap
+
+Configuration Notes Conflict: overlapping apps with the same qualifier set.
+
+### FIT005 — vcdb-basevehicle
+
+`BaseVehicleId` must exist in imported VCdb.
+
+### FIT006 — vcdb-attributes
+
+Vehicle attributes must match a valid VCdb vehicle row for the base vehicle.
+
+### FIT007 — pcdb-parttype-position
+
+`PartTypeId` and `PositionId` must exist; position must be valid for the part type.
+
+### FIT008 — qdb-qualifier
+
+`QualifierId` must exist in imported Qdb.
+
+## `fitment diff`
+
+```bash
+fitment diff old.xml new.xml [--format human|json]
+```
+
+Reports added, removed, and modified applications by stable identity key.
+
+## Import commands
+
+```bash
+fitment import-vcdb /path/to/vcdb_ascii --to fitment-refdb.duckdb
+fitment import-pcdb /path/to/pcdb_ascii --to fitment-refdb.duckdb
+fitment import-qdb /path/to/qdb_ascii --to fitment-refdb.duckdb
+```
+
+## `fitment info`
+
+```bash
+fitment info [--refdb PATH]
+```
+
+Prints tool version, ACES schema version (4.2), and reference database metadata.
+
+## Suppressions
+
+`.fitment-ignore` format (one per line):
+
+```
+# comment
+FIT002
+FIT003:app_id=42
+```

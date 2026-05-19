@@ -1,0 +1,75 @@
+use fitment_core::parser;
+use fitment_core::pipeline::{run_validation, ValidationOptions};
+use fitment_core::rule::RuleId;
+use fitment_core::severity::Severity;
+use fitment_refdb::{import_pcdb, import_qdb, import_vcdb, RefDb};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+fn fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures")
+        .join(name)
+}
+
+fn mini_refdb() -> RefDb {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/refdb-mini");
+    let db = RefDb::open_in_memory().unwrap();
+    import_vcdb(&db, root.join("vcdb")).unwrap();
+    import_pcdb(&db, root.join("pcdb")).unwrap();
+    import_qdb(&db, root.join("qdb")).unwrap();
+    db
+}
+
+#[test]
+fn parses_minimal_valid() {
+    let doc = parser::parse_file(fixture("valid/minimal.xml")).unwrap();
+    assert_eq!(doc.apps.len(), 1);
+    assert_eq!(doc.header.aces_version.as_deref(), Some("4.2"));
+}
+
+#[test]
+fn finds_missing_basevehicle() {
+    let result = run_validation(fixture("invalid/missing_basevehicle.xml"), ValidationOptions::default())
+        .unwrap();
+    assert!(result.findings.iter().any(|f| f.rule_id == RuleId::xsd_structure()));
+}
+
+#[test]
+fn finds_duplicate_apps() {
+    let result = run_validation(fixture("invalid/duplicate_apps.xml"), ValidationOptions::default()).unwrap();
+    assert!(result.findings.iter().any(|f| f.rule_id == RuleId::duplicate_app()));
+}
+
+#[test]
+fn finds_overlap() {
+    let result = run_validation(fixture("invalid/overlap_apps.xml"), ValidationOptions::default()).unwrap();
+    assert!(result.findings.iter().any(|f| f.rule_id == RuleId::overlap()));
+}
+
+#[test]
+fn finds_cnc_overlap() {
+    let result = run_validation(fixture("invalid/cnc_overlap_apps.xml"), ValidationOptions::default()).unwrap();
+    assert!(result.findings.iter().any(|f| f.rule_id == RuleId::cnc_overlap()));
+}
+
+#[test]
+fn finds_wrong_aces_version() {
+    let result = run_validation(fixture("invalid/wrong_aces_version.xml"), ValidationOptions::default()).unwrap();
+    assert!(result.findings.iter().any(|f| f.rule_id == RuleId::xsd_structure()));
+}
+
+#[test]
+fn refdb_basevehicle_check() {
+    let db = Arc::new(mini_refdb());
+    let result = run_validation(
+        fixture("invalid/bad_vcdb.xml"),
+        ValidationOptions {
+            refdb: Some(db),
+            severity_threshold: Severity::Error,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(result.findings.iter().any(|f| f.rule_id == RuleId::vcdb_basevehicle()));
+}

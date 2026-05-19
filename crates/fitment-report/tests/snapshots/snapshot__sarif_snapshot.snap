@@ -1,0 +1,61 @@
+---
+source: crates/fitment-report/tests/snapshot.rs
+expression: "format_validation(OutputFormat::Sarif, &report).unwrap()"
+---
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Fitment",
+          "version": "0.1.0",
+          "information_uri": "https://github.com/fitment-validator/fitment",
+          "rules": [
+            {
+              "id": "FIT001",
+              "name": "xsd-structure",
+              "short_description": {
+                "text": "xsd-structure"
+              },
+              "help_uri": "https://github.com/fitment-validator/fitment/blob/main/docs/cli.md#fit001",
+              "default_configuration": {
+                "level": "error"
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "rule_id": "FIT001",
+          "level": "error",
+          "message": {
+            "text": "App requires BaseVehicle"
+          },
+          "locations": [
+            {
+              "physical_location": {
+                "artifact_location": {
+                  "uri": "catalog.xml"
+                },
+                "region": {
+                  "start_line": 10,
+                  "start_column": 4,
+                  "byte_offset": 512
+                }
+              },
+              "logical_locations": [
+                {
+                  "name": "App/42",
+                  "kind": "aces-app"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

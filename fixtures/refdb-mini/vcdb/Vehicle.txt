@@ -1,0 +1,2 @@
+vehicle_id|base_vehicle_id|sub_model_id|region_id
+1|1001|5|1

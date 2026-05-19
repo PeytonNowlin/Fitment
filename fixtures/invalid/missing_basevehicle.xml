@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ACES version="4.2">
+  <Header><ACESVersion>4.2</ACESVersion></Header>
+  <App action="A" id="1">
+    <PartType id="500"/>
+    <Part>NO-BV</Part>
+  </App>
+</ACES>

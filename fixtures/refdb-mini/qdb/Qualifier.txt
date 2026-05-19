@@ -1,0 +1,2 @@
+qualifier_id|qualifier_text
+10|With ABS

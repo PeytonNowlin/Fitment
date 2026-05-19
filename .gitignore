@@ -1,0 +1,11 @@
+/target/
+**/*.rs.bk
+*.pdb
+.DS_Store
+*.duckdb
+*.duckdb.wal
+fitment-refdb.duckdb
+.env
+.idea/
+.vscode/
+*.snap.new

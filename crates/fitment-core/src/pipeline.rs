@@ -1,0 +1,94 @@
+use crate::check::Check;
+use crate::checks::{
+    CncOverlapCheck, DuplicateCheck, OverlapCheck, PcdbPartTypePositionCheck, QdbQualifierCheck,
+    VcdbAttributesCheck, VcdbBaseVehicleCheck,
+};
+use crate::finding::Finding;
+use crate::parser;
+use crate::schema;
+use crate::severity::Severity;
+use crate::suppress;
+use anyhow::Result;
+use fitment_refdb::RefDb;
+use rayon::prelude::*;
+use std::path::Path;
+use std::sync::Arc;
+
+pub struct ValidationOptions {
+    pub severity_threshold: Severity,
+    pub suppressions: Vec<suppress::Suppression>,
+    pub refdb: Option<Arc<RefDb>>,
+    pub threads: Option<usize>,
+}
+
+impl Default for ValidationOptions {
+    fn default() -> Self {
+        Self {
+            severity_threshold: Severity::Warning,
+            suppressions: Vec::new(),
+            refdb: None,
+            threads: None,
+        }
+    }
+}
+
+pub struct ValidationResult {
+    pub findings: Vec<Finding>,
+    pub app_count: usize,
+}
+
+pub fn run_validation(path: impl AsRef<Path>, options: ValidationOptions) -> Result<ValidationResult> {
+    let path = path.as_ref();
+    let file = path.display().to_string();
+
+    if let Some(n) = options.threads {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(n)
+            .build_global()
+            .ok();
+    }
+
+    let doc = parser::parse_file(path)?;
+    let app_count = doc.apps.len();
+    let apps = &doc.apps;
+
+    let mut findings = schema::validate_document(&file, &doc);
+
+    let mut checks: Vec<Box<dyn Check>> = vec![
+        Box::new(DuplicateCheck),
+        Box::new(OverlapCheck),
+        Box::new(CncOverlapCheck),
+    ];
+
+    if let Some(db) = options.refdb.clone() {
+        checks.push(Box::new(VcdbBaseVehicleCheck { db: db.clone() }));
+        checks.push(Box::new(VcdbAttributesCheck { db: db.clone() }));
+        checks.push(Box::new(PcdbPartTypePositionCheck { db: db.clone() }));
+        checks.push(Box::new(QdbQualifierCheck { db }));
+    }
+
+    let check_findings: Vec<Vec<Finding>> = checks
+        .par_iter()
+        .map(|check| check.run(&file, apps))
+        .collect();
+
+    for batch in check_findings {
+        findings.extend(batch);
+    }
+
+    findings = suppress::apply_suppressions(findings, &options.suppressions);
+
+    findings.retain(|f| f.severity.meets_threshold(options.severity_threshold));
+
+    findings.sort_by(|a, b| {
+        a.location
+            .line
+            .cmp(&b.location.line)
+            .then_with(|| a.rule_id.0.cmp(&b.rule_id.0))
+    });
+
+    Ok(ValidationResult {
+        findings,
+        app_count,
+    })
+}
