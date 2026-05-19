@@ -1,6 +1,6 @@
 use anyhow::Result;
 use duckdb::Connection;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// In-memory sets loaded once for O(1) refdb validation over large ACES files.
 pub struct RefDbLookup {
@@ -9,10 +9,30 @@ pub struct RefDbLookup {
     pub part_type_positions: HashSet<(u32, u32)>,
     pub positions: HashSet<u32>,
     pub qualifiers: HashSet<u32>,
-    simple_vehicles: HashSet<String>,
-    engine_combos: HashSet<String>,
-    transmission_combos: HashSet<String>,
+    vehicle_rows: HashMap<u32, Vec<VehicleRow>>,
+    engine_combos_by_bv: HashMap<u32, Vec<EngineCombo>>,
+    transmission_rows: HashMap<(u32, u32), Vec<VehicleRow>>,
     has_engine_data: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct VehicleRow {
+    sub_model_id: Option<u32>,
+    region_id: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct EngineCombo {
+    sub_model_id: Option<u32>,
+    region_id: Option<u32>,
+    engine_base_id: Option<u32>,
+    engine_designation_id: Option<u32>,
+    engine_vin_id: Option<u32>,
+    valves_id: Option<u32>,
+    fuel_type_id: Option<u32>,
+    aspiration_id: Option<u32>,
+    cylinder_head_type_id: Option<u32>,
+    engine_version_id: Option<u32>,
 }
 
 pub fn load_lookup(conn: &Connection) -> Result<RefDbLookup> {
@@ -36,92 +56,26 @@ pub fn load_lookup(conn: &Connection) -> Result<RefDbLookup> {
     let qualifiers = load_u32_column(conn, "SELECT qualifier_id FROM qualifier")?;
     eprintln!("  qualifiers: {}", qualifiers.len());
 
-    let simple_vehicles = load_string_keys(
-        conn,
-        r#"
-        SELECT DISTINCT
-            base_vehicle_id,
-            sub_model_id,
-            region_id
-        FROM vehicle
-        "#,
-        |row| {
-            let bv: u32 = row.get(0)?;
-            let sm: Option<u32> = row.get(1)?;
-            let reg: Option<u32> = row.get(2)?;
-            Ok(vehicle_key(bv, sm, reg))
-        },
-    )?;
-    eprintln!("  vehicle submodel/region combos: {}", simple_vehicles.len());
+    let vehicle_rows = load_vehicle_rows(conn)?;
+    let vehicle_combo_count: usize = vehicle_rows.values().map(Vec::len).sum();
+    eprintln!("  vehicle submodel/region combos: {vehicle_combo_count}");
 
     let has_engine_data = table_has_rows(conn, "engine_config")?;
-    let engine_combos = if has_engine_data {
-        load_string_keys(
-            conn,
-            r#"
-            SELECT DISTINCT
-                v.base_vehicle_id,
-                v.sub_model_id,
-                v.region_id,
-                ec.engine_base_id,
-                ec.engine_designation_id,
-                ec.engine_vin_id,
-                ec.valves_id,
-                ec.fuel_type_id,
-                ec.aspiration_id,
-                ec.cylinder_head_type_id,
-                ec.engine_version_id
-            FROM vehicle v
-            INNER JOIN vehicle_to_engine_config vtec ON v.vehicle_id = vtec.vehicle_id
-            INNER JOIN engine_config ec ON ec.engine_config_id = vtec.engine_config_id
-            "#,
-            |row| {
-                Ok(engine_key(
-                    row.get(0)?,
-                    row.get(1)?,
-                    row.get(2)?,
-                    row.get(3)?,
-                    row.get(4)?,
-                    row.get(5)?,
-                    row.get(6)?,
-                    row.get(7)?,
-                    row.get(8)?,
-                    row.get(9)?,
-                    row.get(10)?,
-                ))
-            },
-        )?
+    let engine_combos_by_bv = if has_engine_data {
+        load_engine_combos(conn)?
     } else {
-        HashSet::new()
+        HashMap::new()
     };
-    eprintln!("  engine combos: {}", engine_combos.len());
+    let engine_combo_count: usize = engine_combos_by_bv.values().map(Vec::len).sum();
+    eprintln!("  engine combos: {engine_combo_count}");
 
-    let has_transmission_data = table_has_rows(conn, "vehicle_to_transmission")?;
-    let transmission_combos = if has_transmission_data {
-        load_string_keys(
-            conn,
-            r#"
-            SELECT DISTINCT
-                v.base_vehicle_id,
-                v.sub_model_id,
-                v.region_id,
-                vtt.transmission_id
-            FROM vehicle v
-            INNER JOIN vehicle_to_transmission vtt ON v.vehicle_id = vtt.vehicle_id
-            "#,
-            |row| {
-                Ok(transmission_key(
-                    row.get(0)?,
-                    row.get(1)?,
-                    row.get(2)?,
-                    row.get(3)?,
-                ))
-            },
-        )?
+    let transmission_rows = if table_has_rows(conn, "vehicle_to_transmission")? {
+        load_transmission_rows(conn)?
     } else {
-        HashSet::new()
+        HashMap::new()
     };
-    eprintln!("  transmission combos: {}", transmission_combos.len());
+    let transmission_combo_count: usize = transmission_rows.values().map(Vec::len).sum();
+    eprintln!("  transmission combos: {transmission_combo_count}");
 
     Ok(RefDbLookup {
         base_vehicles,
@@ -129,9 +83,9 @@ pub fn load_lookup(conn: &Connection) -> Result<RefDbLookup> {
         part_type_positions,
         positions,
         qualifiers,
-        simple_vehicles,
-        engine_combos,
-        transmission_combos,
+        vehicle_rows,
+        engine_combos_by_bv,
+        transmission_rows,
         has_engine_data,
     })
 }
@@ -187,22 +141,25 @@ impl RefDbLookup {
             if !self.has_engine_data {
                 return false;
             }
-            return self.engine_combos.contains(&engine_key_from_attrs(
-                base_vehicle_id,
-                attrs,
-            ));
+            let Some(combos) = self.engine_combos_by_bv.get(&base_vehicle_id) else {
+                return false;
+            };
+            return combos
+                .iter()
+                .any(|combo| engine_combo_matches(combo, attrs));
         }
 
         if let Some(tid) = transmission_id {
-            if self.transmission_combos.is_empty() {
+            if self.transmission_rows.is_empty() {
                 return false;
             }
-            return self.transmission_combos.contains(&transmission_key(
-                base_vehicle_id,
-                attrs.get("sub_model_id").and_then(|v| *v),
-                attrs.get("region_id").and_then(|v| *v),
-                Some(tid),
-            ));
+            let Some(rows) = self
+                .transmission_rows
+                .get(&(base_vehicle_id, tid))
+            else {
+                return false;
+            };
+            return rows.iter().any(|row| vehicle_row_matches(row, attrs));
         }
 
         let sub_model_id = attrs.get("sub_model_id").and_then(|v| *v);
@@ -210,66 +167,133 @@ impl RefDbLookup {
         if sub_model_id.is_none() && region_id.is_none() {
             return true;
         }
-        self.simple_vehicles
-            .contains(&vehicle_key(base_vehicle_id, sub_model_id, region_id))
+        let Some(rows) = self.vehicle_rows.get(&base_vehicle_id) else {
+            return false;
+        };
+        rows.iter().any(|row| vehicle_row_matches(row, attrs))
     }
 }
 
-fn vehicle_key(bv: u32, sm: Option<u32>, reg: Option<u32>) -> String {
-    format!("{bv}|{}|{}", opt_id(sm), opt_id(reg))
+/// App attribute present → must equal VCdb row; omitted → wildcard (matches query.rs).
+fn optional_attr_matches(app: Option<u32>, db: Option<u32>) -> bool {
+    match app {
+        None => true,
+        Some(a) => db == Some(a),
+    }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn engine_key(
-    bv: u32,
-    sm: Option<u32>,
-    reg: Option<u32>,
-    eb: Option<u32>,
-    ed: Option<u32>,
-    ev: Option<u32>,
-    valves: Option<u32>,
-    fuel: Option<u32>,
-    asp: Option<u32>,
-    cht: Option<u32>,
-    ever: Option<u32>,
-) -> String {
-    format!(
-        "{bv}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
-        opt_id(sm),
-        opt_id(reg),
-        opt_id(eb),
-        opt_id(ed),
-        opt_id(ev),
-        opt_id(valves),
-        opt_id(fuel),
-        opt_id(asp),
-        opt_id(cht),
-        opt_id(ever),
-    )
+fn vehicle_row_matches(row: &VehicleRow, attrs: &BTreeMap<&str, Option<u32>>) -> bool {
+    optional_attr_matches(attrs.get("sub_model_id").and_then(|v| *v), row.sub_model_id)
+        && optional_attr_matches(attrs.get("region_id").and_then(|v| *v), row.region_id)
 }
 
-fn engine_key_from_attrs(bv: u32, attrs: &BTreeMap<&str, Option<u32>>) -> String {
-    engine_key(
-        bv,
-        attrs.get("sub_model_id").and_then(|v| *v),
-        attrs.get("region_id").and_then(|v| *v),
-        attrs.get("engine_base_id").and_then(|v| *v),
-        attrs.get("engine_designation_id").and_then(|v| *v),
-        attrs.get("engine_vin_id").and_then(|v| *v),
-        attrs.get("valves_id").and_then(|v| *v),
-        attrs.get("fuel_type_id").and_then(|v| *v),
-        attrs.get("aspiration_id").and_then(|v| *v),
-        attrs.get("cylinder_head_type_id").and_then(|v| *v),
-        attrs.get("engine_version_id").and_then(|v| *v),
-    )
+fn engine_combo_matches(combo: &EngineCombo, attrs: &BTreeMap<&str, Option<u32>>) -> bool {
+    optional_attr_matches(attrs.get("sub_model_id").and_then(|v| *v), combo.sub_model_id)
+        && optional_attr_matches(attrs.get("region_id").and_then(|v| *v), combo.region_id)
+        && optional_attr_matches(
+            attrs.get("engine_base_id").and_then(|v| *v),
+            combo.engine_base_id,
+        )
+        && optional_attr_matches(
+            attrs.get("engine_designation_id").and_then(|v| *v),
+            combo.engine_designation_id,
+        )
+        && optional_attr_matches(attrs.get("engine_vin_id").and_then(|v| *v), combo.engine_vin_id)
+        && optional_attr_matches(attrs.get("valves_id").and_then(|v| *v), combo.valves_id)
+        && optional_attr_matches(attrs.get("fuel_type_id").and_then(|v| *v), combo.fuel_type_id)
+        && optional_attr_matches(attrs.get("aspiration_id").and_then(|v| *v), combo.aspiration_id)
+        && optional_attr_matches(
+            attrs.get("cylinder_head_type_id").and_then(|v| *v),
+            combo.cylinder_head_type_id,
+        )
+        && optional_attr_matches(
+            attrs.get("engine_version_id").and_then(|v| *v),
+            combo.engine_version_id,
+        )
 }
 
-fn transmission_key(bv: u32, sm: Option<u32>, reg: Option<u32>, tid: Option<u32>) -> String {
-    format!("{bv}|{}|{}|{}", opt_id(sm), opt_id(reg), opt_id(tid))
+fn load_vehicle_rows(conn: &Connection) -> Result<HashMap<u32, Vec<VehicleRow>>> {
+    let mut stmt = conn.prepare(
+        "SELECT DISTINCT base_vehicle_id, sub_model_id, region_id FROM vehicle",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut map: HashMap<u32, Vec<VehicleRow>> = HashMap::new();
+    while let Some(row) = rows.next()? {
+        let bv: u32 = row.get(0)?;
+        let entry = VehicleRow {
+            sub_model_id: row.get(1)?,
+            region_id: row.get(2)?,
+        };
+        map.entry(bv).or_default().push(entry);
+    }
+    Ok(map)
 }
 
-fn opt_id(v: Option<u32>) -> String {
-    v.map(|n| n.to_string()).unwrap_or_default()
+fn load_engine_combos(conn: &Connection) -> Result<HashMap<u32, Vec<EngineCombo>>> {
+    let mut stmt = conn.prepare(
+        r#"
+        SELECT DISTINCT
+            v.base_vehicle_id,
+            v.sub_model_id,
+            v.region_id,
+            ec.engine_base_id,
+            ec.engine_designation_id,
+            ec.engine_vin_id,
+            ec.valves_id,
+            ec.fuel_type_id,
+            ec.aspiration_id,
+            ec.cylinder_head_type_id,
+            ec.engine_version_id
+        FROM vehicle v
+        INNER JOIN vehicle_to_engine_config vtec ON v.vehicle_id = vtec.vehicle_id
+        INNER JOIN engine_config ec ON ec.engine_config_id = vtec.engine_config_id
+        "#,
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut map: HashMap<u32, Vec<EngineCombo>> = HashMap::new();
+    while let Some(row) = rows.next()? {
+        let bv: u32 = row.get(0)?;
+        let combo = EngineCombo {
+            sub_model_id: row.get(1)?,
+            region_id: row.get(2)?,
+            engine_base_id: row.get(3)?,
+            engine_designation_id: row.get(4)?,
+            engine_vin_id: row.get(5)?,
+            valves_id: row.get(6)?,
+            fuel_type_id: row.get(7)?,
+            aspiration_id: row.get(8)?,
+            cylinder_head_type_id: row.get(9)?,
+            engine_version_id: row.get(10)?,
+        };
+        map.entry(bv).or_default().push(combo);
+    }
+    Ok(map)
+}
+
+fn load_transmission_rows(conn: &Connection) -> Result<HashMap<(u32, u32), Vec<VehicleRow>>> {
+    let mut stmt = conn.prepare(
+        r#"
+        SELECT DISTINCT
+            v.base_vehicle_id,
+            v.sub_model_id,
+            v.region_id,
+            vtt.transmission_id
+        FROM vehicle v
+        INNER JOIN vehicle_to_transmission vtt ON v.vehicle_id = vtt.vehicle_id
+        "#,
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut map: HashMap<(u32, u32), Vec<VehicleRow>> = HashMap::new();
+    while let Some(row) = rows.next()? {
+        let bv: u32 = row.get(0)?;
+        let tid: u32 = row.get(3)?;
+        let entry = VehicleRow {
+            sub_model_id: row.get(1)?,
+            region_id: row.get(2)?,
+        };
+        map.entry((bv, tid)).or_default().push(entry);
+    }
+    Ok(map)
 }
 
 fn load_u32_column(conn: &Connection, sql: &str) -> Result<HashSet<u32>> {
@@ -293,22 +317,45 @@ fn load_u32_pairs(conn: &Connection, sql: &str) -> Result<HashSet<(u32, u32)>> {
     Ok(set)
 }
 
-fn load_string_keys<F>(conn: &Connection, sql: &str, mut f: F) -> Result<HashSet<String>>
-where
-    F: FnMut(&duckdb::Row) -> Result<String>,
-{
-    let mut stmt = conn.prepare(sql)?;
-    let mut rows = stmt.query([])?;
-    let mut set = HashSet::new();
-    while let Some(row) = rows.next()? {
-        set.insert(f(row)?);
-    }
-    Ok(set)
-}
-
 fn table_has_rows(conn: &Connection, table: &str) -> Result<bool> {
     let sql = format!("SELECT 1 FROM {table} LIMIT 1");
     let mut stmt = conn.prepare(&sql)?;
     let mut rows = stmt.query([])?;
     Ok(rows.next()?.is_some())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn optional_attr_matches_wildcard_when_app_omits() {
+        assert!(optional_attr_matches(None, Some(5)));
+        assert!(optional_attr_matches(None, None));
+        assert!(optional_attr_matches(Some(5), Some(5)));
+        assert!(!optional_attr_matches(Some(5), Some(6)));
+        assert!(!optional_attr_matches(Some(5), None));
+    }
+
+    #[test]
+    fn engine_combo_matches_without_submodel_or_region() {
+        let combo = EngineCombo {
+            sub_model_id: Some(10),
+            region_id: Some(20),
+            engine_base_id: Some(100),
+            engine_designation_id: None,
+            engine_vin_id: None,
+            valves_id: None,
+            fuel_type_id: None,
+            aspiration_id: None,
+            cylinder_head_type_id: None,
+            engine_version_id: None,
+        };
+        let mut attrs = BTreeMap::new();
+        attrs.insert("engine_base_id", Some(100));
+        assert!(engine_combo_matches(&combo, &attrs));
+
+        attrs.insert("sub_model_id", Some(99));
+        assert!(!engine_combo_matches(&combo, &attrs));
+    }
 }
