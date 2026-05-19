@@ -1,7 +1,7 @@
 use anyhow::Result;
 use duckdb::Connection;
 
-pub const SCHEMA_VERSION: &str = "1";
+pub const SCHEMA_VERSION: &str = "2";
 
 pub fn init_schema(conn: &Connection) -> Result<()> {
     conn.execute_batch(
@@ -22,28 +22,29 @@ pub fn init_schema(conn: &Connection) -> Result<()> {
             vehicle_id INTEGER PRIMARY KEY,
             base_vehicle_id INTEGER NOT NULL,
             sub_model_id INTEGER,
-            region_id INTEGER,
-            engine_base_id INTEGER,
-            engine_vin_id INTEGER,
+            region_id INTEGER
+        );
+
+        CREATE TABLE IF NOT EXISTS engine_config (
+            engine_config_id INTEGER PRIMARY KEY,
             engine_designation_id INTEGER,
-            engine_version_id INTEGER,
+            engine_vin_id INTEGER,
+            valves_id INTEGER,
+            engine_base_id INTEGER,
             fuel_type_id INTEGER,
-            transmission_id INTEGER,
-            transmission_control_type_id INTEGER,
-            transmission_num_speeds_id INTEGER,
-            body_type_id INTEGER,
-            body_num_doors_id INTEGER,
-            drive_type_id INTEGER,
-            brake_type_id INTEGER,
-            brake_system_id INTEGER,
-            steering_type_id INTEGER,
-            steering_system_id INTEGER,
-            bed_type_id INTEGER,
-            bed_length_id INTEGER,
-            wheel_base_id INTEGER,
-            front_brake_type_id INTEGER,
-            rear_brake_type_id INTEGER,
-            mfr_body_code_id INTEGER
+            aspiration_id INTEGER,
+            cylinder_head_type_id INTEGER,
+            engine_version_id INTEGER
+        );
+
+        CREATE TABLE IF NOT EXISTS vehicle_to_engine_config (
+            vehicle_id INTEGER NOT NULL,
+            engine_config_id INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS vehicle_to_transmission (
+            vehicle_id INTEGER NOT NULL,
+            transmission_id INTEGER NOT NULL
         );
 
         CREATE TABLE IF NOT EXISTS part_type (
@@ -55,6 +56,10 @@ pub fn init_schema(conn: &Connection) -> Result<()> {
             part_type_id INTEGER NOT NULL,
             position_id INTEGER NOT NULL,
             PRIMARY KEY (part_type_id, position_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS position (
+            position_id INTEGER PRIMARY KEY
         );
 
         CREATE TABLE IF NOT EXISTS qualifier (

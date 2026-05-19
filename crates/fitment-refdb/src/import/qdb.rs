@@ -1,47 +1,34 @@
+use crate::import::ascii::{find_table_file, READ_CSV_OPTS};
 use crate::RefDb;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use duckdb::Connection;
-use std::fs;
 use std::path::Path;
 
-/// Import Qdb ASCII tables from a directory.
-///
-/// Expected file: `Qualifier.txt` (qualifier_id|text)
+/// Import Qdb ASCII tables from an AutoCare drop directory.
 pub fn import_qdb(db: &RefDb, dir: impl AsRef<Path>) -> Result<()> {
     let dir = dir.as_ref();
     db.with_conn(|conn| {
-        let path = dir.join("Qualifier.txt");
-        if !path.exists() {
-            anyhow::bail!(
-                "Qdb directory must contain Qualifier.txt ({})",
-                dir.display()
-            );
-        }
-        import_qualifiers(conn, &path)?;
+        import_qualifiers(conn, &find_table_file(dir, "Qualifier.txt")?)?;
         set_meta(conn, "qdb_imported", &dir.display().to_string())?;
         Ok(())
     })
 }
 
 fn import_qualifiers(conn: &Connection, path: &Path) -> Result<()> {
-    let content = fs::read_to_string(path)
-        .with_context(|| format!("reading {}", path.display()))?;
+    let path_str = path.to_string_lossy();
     conn.execute("DELETE FROM qualifier", [])?;
-    for line in content.lines().skip(1) {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let cols: Vec<&str> = line.split('|').collect();
-        if cols.is_empty() {
-            continue;
-        }
-        let id: u32 = cols[0].parse().context("qualifier_id")?;
-        let text = cols.get(1).map(|s| s.to_string());
-        conn.execute(
-            "INSERT INTO qualifier (qualifier_id, qualifier_text) VALUES (?, ?)",
-            duckdb::params![id, text],
-        )?;
-    }
+    conn.execute(
+        &format!(
+            r#"
+            INSERT INTO qualifier (qualifier_id, qualifier_text)
+            SELECT
+                CAST("QualifierID" AS INTEGER),
+                "QualifierText"
+            FROM read_csv('{path_str}', {READ_CSV_OPTS})
+            "#
+        ),
+        [],
+    )?;
     Ok(())
 }
 

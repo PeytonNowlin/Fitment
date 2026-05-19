@@ -9,3 +9,10 @@ fitment-refdb.duckdb
 .idea/
 .vscode/
 *.snap.new
+
+# AutoCare / customer data — keep outside repo; never commit
+fitment-refdb.duckdb
+fitment-results*.json
+fitment-results*.sarif
+fitment-autocare-staging/
+aces-sample*.xml

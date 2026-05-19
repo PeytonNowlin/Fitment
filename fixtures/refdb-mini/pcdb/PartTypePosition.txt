@@ -1,2 +1,0 @@
-part_type_id|position_id
-500|1

@@ -1,21 +1,23 @@
+use crate::import::ascii::{find_table_file, READ_CSV_OPTS};
 use crate::RefDb;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use duckdb::Connection;
-use std::fs;
 use std::path::Path;
 
-/// Import VCdb ASCII tables from a directory into the reference database.
-///
-/// Expected files (pipe-delimited, header row):
-/// - `BaseVehicle.txt`
-/// - `Vehicle.txt` (optional; if absent, attribute validation is limited)
+/// Import VCdb ASCII tables from an AutoCare drop directory.
 pub fn import_vcdb(db: &RefDb, dir: impl AsRef<Path>) -> Result<()> {
     let dir = dir.as_ref();
     db.with_conn(|conn| {
-        import_base_vehicle(conn, &dir.join("BaseVehicle.txt"))?;
-        let vehicle_path = dir.join("Vehicle.txt");
-        if vehicle_path.exists() {
-            import_vehicle(conn, &vehicle_path)?;
+        import_base_vehicle(conn, &find_table_file(dir, "BaseVehicle.txt")?)?;
+        import_vehicle(conn, &find_table_file(dir, "Vehicle.txt")?)?;
+        if let Ok(path) = find_table_file(dir, "EngineConfig.txt") {
+            import_engine_config(conn, &path)?;
+        }
+        if let Ok(path) = find_table_file(dir, "VehicleToEngineConfig.txt") {
+            import_vehicle_to_engine_config(conn, &path)?;
+        }
+        if let Ok(path) = find_table_file(dir, "VehicleToTransmission.txt") {
+            import_vehicle_to_transmission(conn, &path)?;
         }
         set_meta(conn, "vcdb_imported", &dir.display().to_string())?;
         Ok(())
@@ -23,83 +25,107 @@ pub fn import_vcdb(db: &RefDb, dir: impl AsRef<Path>) -> Result<()> {
 }
 
 fn import_base_vehicle(conn: &Connection, path: &Path) -> Result<()> {
-    let content = fs::read_to_string(path)
-        .with_context(|| format!("reading {}", path.display()))?;
+    let path_str = path.to_string_lossy();
     conn.execute("DELETE FROM base_vehicle", [])?;
-    for line in content.lines().skip(1) {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let cols: Vec<&str> = line.split('|').collect();
-        if cols.is_empty() {
-            continue;
-        }
-        let id: u32 = cols[0].parse().context("base_vehicle_id")?;
-        let year_id: Option<u32> = cols.get(1).and_then(|s| s.parse().ok());
-        let make_id: Option<u32> = cols.get(2).and_then(|s| s.parse().ok());
-        let model_id: Option<u32> = cols.get(3).and_then(|s| s.parse().ok());
-        conn.execute(
-            "INSERT INTO base_vehicle (base_vehicle_id, year_id, make_id, model_id) VALUES (?, ?, ?, ?)",
-            duckdb::params![id, year_id, make_id, model_id],
-        )?;
-    }
+    conn.execute(
+        &format!(
+            r#"
+            INSERT INTO base_vehicle (base_vehicle_id, year_id, make_id, model_id)
+            SELECT
+                CAST("BaseVehicleID" AS INTEGER),
+                CAST("YearID" AS INTEGER),
+                CAST("MakeID" AS INTEGER),
+                CAST("ModelID" AS INTEGER)
+            FROM read_csv('{path_str}', {READ_CSV_OPTS})
+            "#
+        ),
+        [],
+    )?;
     Ok(())
 }
 
 fn import_vehicle(conn: &Connection, path: &Path) -> Result<()> {
-    let content = fs::read_to_string(path)
-        .with_context(|| format!("reading {}", path.display()))?;
+    let path_str = path.to_string_lossy();
     conn.execute("DELETE FROM vehicle", [])?;
-    for line in content.lines().skip(1) {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let cols: Vec<&str> = line.split('|').collect();
-        if cols.len() < 2 {
-            continue;
-        }
-        let vehicle_id: u32 = cols[0].parse().context("vehicle_id")?;
-        let base_vehicle_id: u32 = cols[1].parse().context("base_vehicle_id")?;
-        let opt = |i: usize| -> Option<u32> { cols.get(i).and_then(|s| s.parse().ok()) };
-        conn.execute(
-            r#"INSERT INTO vehicle (
-                vehicle_id, base_vehicle_id, sub_model_id, region_id,
-                engine_base_id, engine_vin_id, engine_designation_id, engine_version_id,
-                fuel_type_id, transmission_id, transmission_control_type_id,
-                transmission_num_speeds_id, body_type_id, body_num_doors_id,
-                drive_type_id, brake_type_id, brake_system_id,
-                steering_type_id, steering_system_id, bed_type_id, bed_length_id,
-                wheel_base_id, front_brake_type_id, rear_brake_type_id, mfr_body_code_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
-            duckdb::params![
-                vehicle_id,
-                base_vehicle_id,
-                opt(2),
-                opt(3),
-                opt(4),
-                opt(5),
-                opt(6),
-                opt(7),
-                opt(8),
-                opt(9),
-                opt(10),
-                opt(11),
-                opt(12),
-                opt(13),
-                opt(14),
-                opt(15),
-                opt(16),
-                opt(17),
-                opt(18),
-                opt(19),
-                opt(20),
-                opt(21),
-                opt(22),
-                opt(23),
-                opt(24),
-            ],
-        )?;
-    }
+    conn.execute(
+        &format!(
+            r#"
+            INSERT INTO vehicle (vehicle_id, base_vehicle_id, sub_model_id, region_id)
+            SELECT
+                CAST("VehicleID" AS INTEGER),
+                CAST("BaseVehicleID" AS INTEGER),
+                CAST("SubmodelID" AS INTEGER),
+                CAST("RegionID" AS INTEGER)
+            FROM read_csv('{path_str}', {READ_CSV_OPTS})
+            "#
+        ),
+        [],
+    )?;
+    Ok(())
+}
+
+fn import_engine_config(conn: &Connection, path: &Path) -> Result<()> {
+    let path_str = path.to_string_lossy();
+    conn.execute("DELETE FROM engine_config", [])?;
+    conn.execute(
+        &format!(
+            r#"
+            INSERT INTO engine_config (
+                engine_config_id, engine_designation_id, engine_vin_id, valves_id,
+                engine_base_id, fuel_type_id, aspiration_id, cylinder_head_type_id,
+                engine_version_id
+            )
+            SELECT
+                CAST("EngineConfigID" AS INTEGER),
+                CAST("EngineDesignationID" AS INTEGER),
+                CAST("EngineVINID" AS INTEGER),
+                CAST("ValvesID" AS INTEGER),
+                CAST("EngineBaseID" AS INTEGER),
+                CAST("FuelTypeID" AS INTEGER),
+                CAST("AspirationID" AS INTEGER),
+                CAST("CylinderHeadTypeID" AS INTEGER),
+                CAST("EngineVersionID" AS INTEGER)
+            FROM read_csv('{path_str}', {READ_CSV_OPTS})
+            "#
+        ),
+        [],
+    )?;
+    Ok(())
+}
+
+fn import_vehicle_to_engine_config(conn: &Connection, path: &Path) -> Result<()> {
+    let path_str = path.to_string_lossy();
+    conn.execute("DELETE FROM vehicle_to_engine_config", [])?;
+    conn.execute(
+        &format!(
+            r#"
+            INSERT INTO vehicle_to_engine_config (vehicle_id, engine_config_id)
+            SELECT
+                CAST("VehicleID" AS INTEGER),
+                CAST("EngineConfigID" AS INTEGER)
+            FROM read_csv('{path_str}', {READ_CSV_OPTS})
+            "#
+        ),
+        [],
+    )?;
+    Ok(())
+}
+
+fn import_vehicle_to_transmission(conn: &Connection, path: &Path) -> Result<()> {
+    let path_str = path.to_string_lossy();
+    conn.execute("DELETE FROM vehicle_to_transmission", [])?;
+    conn.execute(
+        &format!(
+            r#"
+            INSERT INTO vehicle_to_transmission (vehicle_id, transmission_id)
+            SELECT
+                CAST("VehicleID" AS INTEGER),
+                CAST("TransmissionID" AS INTEGER)
+            FROM read_csv('{path_str}', {READ_CSV_OPTS})
+            "#
+        ),
+        [],
+    )?;
     Ok(())
 }
 

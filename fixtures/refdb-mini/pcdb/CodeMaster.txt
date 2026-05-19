@@ -1,0 +1,2 @@
+CodeMasterID|CategoryID|SubCategoryID|PartTerminologyID|PositionID|RevDate
+1|1|1|500|1|01/01/2020

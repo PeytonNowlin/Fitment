@@ -1,50 +1,61 @@
 # Reference database
 
-Fitment stores AutoCare VCdb, PCdb, and Qdb data in a local DuckDB file. **Fitment does not redistribute reference data.** Obtain ASCII drops from the AutoCare Association and import them locally.
+Fitment stores AutoCare VCdb, PCdb, and Qdb data in a local DuckDB file. **Fitment does not redistribute reference data.** Obtain ASCII drops from AutoCare and import them locally.
+
+## AutoCare ASCII layout (supported)
+
+Point `import-*` at the **extracted drop folder** (e.g. `AutoCare_VCdb_NA_LDMDHDPS_enUS_ASCII_20260129/`). Fitment discovers files by name, including dated prefixes such as `20260129_BaseVehicle.txt`.
+
+### VCdb
+
+| File | Purpose |
+|------|---------|
+| `*BaseVehicle.txt` | Base vehicles |
+| `*Vehicle.txt` | Vehicle IDs, submodel, region |
+| `*EngineConfig.txt` | Engine attribute combinations |
+| `*VehicleToEngineConfig.txt` | Links vehicles to engine configs |
+| `*VehicleToTransmission.txt` | Optional; transmission validation |
+
+### PCdb
+
+| File | Purpose |
+|------|---------|
+| `Parts.txt` | Part terminology (part types) |
+| `Positions.txt` | Position lookup |
+| `CodeMaster.txt` | Part terminology ↔ position pairs |
+
+### Qdb
+
+| File | Purpose |
+|------|---------|
+| `Qualifier.txt` | Qualifiers |
+
+Imports use DuckDB `read_csv` for speed on full drops.
 
 ## Building a database
 
 ```bash
-fitment import-vcdb ~/autocare/vcdb_2026_05 --to fitment-refdb.duckdb
-fitment import-pcdb ~/autocare/pcdb_2026_05 --to fitment-refdb.duckdb
-fitment import-qdb  ~/autocare/qdb_2026_05  --to fitment-refdb.duckdb
+REFDB="$HOME/fitment-refdb.duckdb"
+VCDB="/path/to/AutoCare_VCdb_NA_..._ASCII_YYYYMMDD"
+PCDB="/path/to/AutoCare_PCdb_enUS_ASCII_YYYYMMDD"
+QDB="/path/to/AutoCare_Qdb_enUS_ASCII_YYYYMMDD"
+
+rm -f "$REFDB"
+fitment import-vcdb "$VCDB" --to "$REFDB"
+fitment import-pcdb "$PCDB" --to "$REFDB"
+fitment import-qdb  "$QDB"  --to "$REFDB"
+fitment info --refdb "$REFDB"
 ```
 
-Imports append/replace tables in the same file. Run all three imports against one `--to` path for full validation.
-
-## Expected ASCII files
-
-### VCdb
-
-| File | Columns (pipe-delimited) |
-|------|--------------------------|
-| `BaseVehicle.txt` | `base_vehicle_id`, `year_id`, `make_id`, `model_id` |
-| `Vehicle.txt` (optional) | `vehicle_id`, `base_vehicle_id`, attribute columns… |
-
-Without `Vehicle.txt`, attribute combination checks (`FIT006`) only verify that specified attributes are present on at least one vehicle row when vehicle data exists.
-
-### PCdb
-
-| File | Columns |
-|------|---------|
-| `PartTypes.txt` or `Parts.txt` | `part_type_id`, `part_type_name` |
-| `PartTypePosition.txt` | `part_type_id`, `position_id` |
-
-### Qdb
-
-| File | Columns |
-|------|---------|
-| `Qualifier.txt` | `qualifier_id`, `qualifier_text` |
-
-Column order may differ from production AutoCare files; adjust importers when wiring real drops.
+Keep `REFDB` and ASCII folders **outside** the git repository.
 
 ## Schema version
 
-The `meta` table records `schema_version` (currently `1`) and import paths (`vcdb_imported`, etc.).
+The `meta` table records `schema_version` (currently `2`) and import paths.
 
 ## Mini fixtures
 
-Tests use synthetic data under `fixtures/refdb-mini/`. Regenerate ACES fixtures with:
+Tests use synthetic data under `fixtures/refdb-mini/`. Regenerate ACES XML fixtures with:
 
 ```bash
 cargo run -p xtask -- generate-fixtures

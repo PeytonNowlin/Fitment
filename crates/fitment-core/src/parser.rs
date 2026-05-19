@@ -38,6 +38,11 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<AcesDocument> {
                 let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
                 current_element = name.clone();
                 match name.as_str() {
+                    "ACES" => {
+                        if let Some(v) = attr_value(&e, b"version") {
+                            doc.aces_version = Some(v);
+                        }
+                    }
                     "Header" => in_header = true,
                     "App" => {
                         in_app = true;
@@ -192,6 +197,9 @@ fn is_vehicle_attr(tag: &str) -> bool {
             | "EngineVIN"
             | "EngineDesignation"
             | "EngineVersion"
+            | "ValvesPerEngine"
+            | "Aspiration"
+            | "CylinderHeadType"
             | "FuelType"
             | "Transmission"
             | "TransmissionControlType"
@@ -220,6 +228,9 @@ fn set_vehicle_attr(app: &mut App, tag: &str, id: u32) {
         "EngineVIN" => app.engine_vin_id = Some(id),
         "EngineDesignation" => app.engine_designation_id = Some(id),
         "EngineVersion" => app.engine_version_id = Some(id),
+        "ValvesPerEngine" => app.valves_id = Some(id),
+        "Aspiration" => app.aspiration_id = Some(id),
+        "CylinderHeadType" => app.cylinder_head_type_id = Some(id),
         "FuelType" => app.fuel_type_id = Some(id),
         "Transmission" => app.transmission_id = Some(id),
         "TransmissionControlType" => app.transmission_control_type_id = Some(id),

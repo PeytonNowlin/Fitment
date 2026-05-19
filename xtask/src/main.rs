@@ -129,7 +129,7 @@ fn cnc_overlap_apps() -> String {
 fn wrong_aces_version() -> String {
     r#"<?xml version="1.0" encoding="UTF-8"?>
 <ACES version="4.1">
-  <Header><ACESVersion>4.1</ACESVersion></Header>
+  <Header><Company>Test</Company></Header>
   <App action="A" id="1">
     <BaseVehicle id="1001"/>
     <PartType id="500"/>
@@ -147,23 +147,27 @@ fn generate_refdb_mini(dir: &std::path::Path) -> Result<()> {
 
     fs::write(
         dir.join("vcdb/BaseVehicle.txt"),
-        "base_vehicle_id|year_id|make_id|model_id\n1001|2020|1|1\n",
+        "BaseVehicleID|YearID|MakeID|ModelID\n1001|2020|1|1\n",
     )?;
     fs::write(
         dir.join("vcdb/Vehicle.txt"),
-        "vehicle_id|base_vehicle_id|sub_model_id|region_id\n1|1001|5|1\n",
+        "VehicleID|BaseVehicleID|SubmodelID|RegionID\n1|1001|5|1\n",
     )?;
     fs::write(
-        dir.join("pcdb/PartTypes.txt"),
-        "part_type_id|part_type_name\n500|Brake Pad\n",
+        dir.join("pcdb/Parts.txt"),
+        "PartTerminologyID|PartTerminologyName|PartsDescriptionID|RevDate\n500|Brake Pad|1|01/01/2020\n",
     )?;
     fs::write(
-        dir.join("pcdb/PartTypePosition.txt"),
-        "part_type_id|position_id\n500|1\n",
+        dir.join("pcdb/Positions.txt"),
+        "PositionID|Position\n1|Front\n",
+    )?;
+    fs::write(
+        dir.join("pcdb/CodeMaster.txt"),
+        "CodeMasterID|CategoryID|SubCategoryID|PartTerminologyID|PositionID|RevDate\n1|1|1|500|1|01/01/2020\n",
     )?;
     fs::write(
         dir.join("qdb/Qualifier.txt"),
-        "qualifier_id|qualifier_text\n10|With ABS\n",
+        "QualifierID|QualifierText|ExampleText|QualifierTypeID|NewQualifierID|WhenModified\n10|With ABS|||6/1/2006\n",
     )?;
     Ok(())
 }

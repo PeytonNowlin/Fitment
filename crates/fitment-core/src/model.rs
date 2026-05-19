@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 /// Parsed ACES 4.2 document metadata and applications.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AcesDocument {
+    /// From `<ACES version="…">` when present.
+    pub aces_version: Option<String>,
     pub header: Header,
     pub apps: Vec<App>,
 }
@@ -33,6 +35,9 @@ pub struct App {
     pub engine_designation_id: Option<u32>,
     pub engine_version_id: Option<u32>,
     pub fuel_type_id: Option<u32>,
+    pub valves_id: Option<u32>,
+    pub aspiration_id: Option<u32>,
+    pub cylinder_head_type_id: Option<u32>,
     pub transmission_id: Option<u32>,
     pub transmission_control_type_id: Option<u32>,
     pub transmission_num_speeds_id: Option<u32>,
@@ -102,6 +107,9 @@ impl App {
             ("engine_designation_id", self.engine_designation_id),
             ("engine_version_id", self.engine_version_id),
             ("fuel_type_id", self.fuel_type_id),
+            ("valves_id", self.valves_id),
+            ("aspiration_id", self.aspiration_id),
+            ("cylinder_head_type_id", self.cylinder_head_type_id),
             ("transmission_id", self.transmission_id),
             (
                 "transmission_control_type_id",

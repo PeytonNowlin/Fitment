@@ -11,14 +11,15 @@ use crate::severity::Severity;
 pub fn validate_document(file: &str, doc: &AcesDocument) -> Vec<Finding> {
     let mut findings = Vec::new();
 
-    if doc.header.aces_version.as_deref() != Some("4.2") {
+    let version = doc
+        .aces_version
+        .as_deref()
+        .or(doc.header.aces_version.as_deref());
+    if version != Some("4.2") {
         findings.push(Finding::new(
             RuleId::xsd_structure(),
             Severity::Error,
-            format!(
-                "ACESVersion must be 4.2, got {:?}",
-                doc.header.aces_version
-            ),
+            format!("ACES version must be 4.2, got {:?}", version),
             Location {
                 file: file.to_string(),
                 line: Some(1),

@@ -1,0 +1,3 @@
+PartTerminologyID|PartTerminologyName|PartsDescriptionID|RevDate
+500|Brake Pad|1|01/01/2020
+999|Unknown|1|01/01/2020
