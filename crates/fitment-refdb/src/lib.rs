@@ -24,8 +24,8 @@ pub struct RefDb {
 impl RefDb {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
-        let conn = Connection::open(path)
-            .with_context(|| format!("opening refdb {}", path.display()))?;
+        let conn =
+            Connection::open(path).with_context(|| format!("opening refdb {}", path.display()))?;
         init_schema(&conn)?;
         Ok(Self {
             conn: Mutex::new(conn),
@@ -70,7 +70,11 @@ impl RefDb {
         self.with_conn(|conn| query::part_type_exists(conn, id))
     }
 
-    pub fn position_valid_for_part_type(&self, part_type_id: u32, position_id: u32) -> Result<bool> {
+    pub fn position_valid_for_part_type(
+        &self,
+        part_type_id: u32,
+        position_id: u32,
+    ) -> Result<bool> {
         self.with_conn(|conn| query::position_valid_for_part_type(conn, part_type_id, position_id))
     }
 

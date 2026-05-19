@@ -51,7 +51,9 @@ pub fn diff_apps(old: &[App], new: &[App]) -> DiffResult {
         if old_app.app_id != new_app.app_id
             || serde_json::to_string(old_app).ok() != serde_json::to_string(new_app).ok()
         {
-            result.modified.push(entry(DiffChange::Modified, key, new_app));
+            result
+                .modified
+                .push(entry(DiffChange::Modified, key, new_app));
         }
     }
 

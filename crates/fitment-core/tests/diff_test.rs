@@ -14,8 +14,16 @@ fn diff_detects_added_and_removed() {
     let new_doc = parser::parse_file(fixture("invalid/duplicate_apps.xml")).unwrap();
     let diff = diff_apps(&old.apps, &new_doc.apps);
     assert!(!diff.added.is_empty() || !diff.removed.is_empty() || !diff.modified.is_empty());
-    for e in diff.added.iter().chain(diff.removed.iter()).chain(diff.modified.iter()) {
-        let _ = matches!(e.change, DiffChange::Added | DiffChange::Removed | DiffChange::Modified);
+    for e in diff
+        .added
+        .iter()
+        .chain(diff.removed.iter())
+        .chain(diff.modified.iter())
+    {
+        let _ = matches!(
+            e.change,
+            DiffChange::Added | DiffChange::Removed | DiffChange::Modified
+        );
     }
 }
 

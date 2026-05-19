@@ -8,8 +8,8 @@ pub use human::format_human;
 pub use json::{format_json, format_ndjson};
 pub use sarif::format_sarif;
 
-use fitment_core::finding::Finding;
 use fitment_core::diff::DiffResult;
+use fitment_core::finding::Finding;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

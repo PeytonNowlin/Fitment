@@ -88,12 +88,18 @@ impl App {
     pub fn identity_key(&self) -> String {
         let mut parts = vec![
             self.part.clone().unwrap_or_default(),
-            self.base_vehicle_id.map(|v| v.to_string()).unwrap_or_default(),
+            self.base_vehicle_id
+                .map(|v| v.to_string())
+                .unwrap_or_default(),
             self.part_type_id.map(|v| v.to_string()).unwrap_or_default(),
             self.position_id.map(|v| v.to_string()).unwrap_or_default(),
         ];
         for q in &self.qualifiers {
-            parts.push(format!("{}:{}", q.qualifier_id, q.text.as_deref().unwrap_or("")));
+            parts.push(format!(
+                "{}:{}",
+                q.qualifier_id,
+                q.text.as_deref().unwrap_or("")
+            ));
         }
         parts.join("|")
     }

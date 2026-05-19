@@ -23,10 +23,7 @@ impl Check for DuplicateCheck {
                     Finding::new(
                         RuleId::duplicate_app(),
                         Severity::Warning,
-                        format!(
-                            "Duplicate application matches app id '{}'",
-                            first.app_id
-                        ),
+                        format!("Duplicate application matches app id '{}'", first.app_id),
                         location(file, app),
                     )
                     .with_details(serde_json::json!({

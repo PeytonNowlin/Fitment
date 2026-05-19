@@ -30,10 +30,7 @@ pub fn find_table_file(dir: &Path, name: &str) -> Result<PathBuf> {
     }
 
     match matches.len() {
-        0 => bail!(
-            "no file named {name} or *{suffix} in {}",
-            dir.display()
-        ),
+        0 => bail!("no file named {name} or *{suffix} in {}", dir.display()),
         1 => Ok(matches.remove(0)),
         _ => {
             matches.sort();
@@ -63,13 +60,15 @@ pub fn normalize_col(name: &str) -> String {
 
 #[allow(dead_code)]
 pub fn col_idx(map: &HashMap<String, usize>, names: &[&str]) -> Option<usize> {
-    names.iter().find_map(|n| map.get(&normalize_col(n)).copied())
+    names
+        .iter()
+        .find_map(|n| map.get(&normalize_col(n)).copied())
 }
 
 #[allow(dead_code)]
 pub fn read_header(path: &Path) -> Result<HashMap<String, usize>> {
-    let content = std::fs::read_to_string(path)
-        .with_context(|| format!("reading {}", path.display()))?;
+    let content =
+        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
     let header = content
         .lines()
         .next()

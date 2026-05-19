@@ -153,10 +153,7 @@ impl RefDbLookup {
             if self.transmission_rows.is_empty() {
                 return false;
             }
-            let Some(rows) = self
-                .transmission_rows
-                .get(&(base_vehicle_id, tid))
-            else {
+            let Some(rows) = self.transmission_rows.get(&(base_vehicle_id, tid)) else {
                 return false;
             };
             return rows.iter().any(|row| vehicle_row_matches(row, attrs));
@@ -188,8 +185,10 @@ fn vehicle_row_matches(row: &VehicleRow, attrs: &BTreeMap<&str, Option<u32>>) ->
 }
 
 fn engine_combo_matches(combo: &EngineCombo, attrs: &BTreeMap<&str, Option<u32>>) -> bool {
-    optional_attr_matches(attrs.get("sub_model_id").and_then(|v| *v), combo.sub_model_id)
-        && optional_attr_matches(attrs.get("region_id").and_then(|v| *v), combo.region_id)
+    optional_attr_matches(
+        attrs.get("sub_model_id").and_then(|v| *v),
+        combo.sub_model_id,
+    ) && optional_attr_matches(attrs.get("region_id").and_then(|v| *v), combo.region_id)
         && optional_attr_matches(
             attrs.get("engine_base_id").and_then(|v| *v),
             combo.engine_base_id,
@@ -198,10 +197,19 @@ fn engine_combo_matches(combo: &EngineCombo, attrs: &BTreeMap<&str, Option<u32>>
             attrs.get("engine_designation_id").and_then(|v| *v),
             combo.engine_designation_id,
         )
-        && optional_attr_matches(attrs.get("engine_vin_id").and_then(|v| *v), combo.engine_vin_id)
+        && optional_attr_matches(
+            attrs.get("engine_vin_id").and_then(|v| *v),
+            combo.engine_vin_id,
+        )
         && optional_attr_matches(attrs.get("valves_id").and_then(|v| *v), combo.valves_id)
-        && optional_attr_matches(attrs.get("fuel_type_id").and_then(|v| *v), combo.fuel_type_id)
-        && optional_attr_matches(attrs.get("aspiration_id").and_then(|v| *v), combo.aspiration_id)
+        && optional_attr_matches(
+            attrs.get("fuel_type_id").and_then(|v| *v),
+            combo.fuel_type_id,
+        )
+        && optional_attr_matches(
+            attrs.get("aspiration_id").and_then(|v| *v),
+            combo.aspiration_id,
+        )
         && optional_attr_matches(
             attrs.get("cylinder_head_type_id").and_then(|v| *v),
             combo.cylinder_head_type_id,
@@ -213,9 +221,8 @@ fn engine_combo_matches(combo: &EngineCombo, attrs: &BTreeMap<&str, Option<u32>>
 }
 
 fn load_vehicle_rows(conn: &Connection) -> Result<HashMap<u32, Vec<VehicleRow>>> {
-    let mut stmt = conn.prepare(
-        "SELECT DISTINCT base_vehicle_id, sub_model_id, region_id FROM vehicle",
-    )?;
+    let mut stmt =
+        conn.prepare("SELECT DISTINCT base_vehicle_id, sub_model_id, region_id FROM vehicle")?;
     let mut rows = stmt.query([])?;
     let mut map: HashMap<u32, Vec<VehicleRow>> = HashMap::new();
     while let Some(row) = rows.next()? {

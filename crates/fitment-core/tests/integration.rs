@@ -21,33 +21,67 @@ fn parses_minimal_valid() {
 
 #[test]
 fn finds_missing_basevehicle() {
-    let result = run_validation(fixture("invalid/missing_basevehicle.xml"), ValidationOptions::default())
-        .unwrap();
-    assert!(result.findings.iter().any(|f| f.rule_id == RuleId::xsd_structure()));
+    let result = run_validation(
+        fixture("invalid/missing_basevehicle.xml"),
+        ValidationOptions::default(),
+    )
+    .unwrap();
+    assert!(result
+        .findings
+        .iter()
+        .any(|f| f.rule_id == RuleId::xsd_structure()));
 }
 
 #[test]
 fn finds_duplicate_apps() {
-    let result = run_validation(fixture("invalid/duplicate_apps.xml"), ValidationOptions::default()).unwrap();
-    assert!(result.findings.iter().any(|f| f.rule_id == RuleId::duplicate_app()));
+    let result = run_validation(
+        fixture("invalid/duplicate_apps.xml"),
+        ValidationOptions::default(),
+    )
+    .unwrap();
+    assert!(result
+        .findings
+        .iter()
+        .any(|f| f.rule_id == RuleId::duplicate_app()));
 }
 
 #[test]
 fn finds_overlap() {
-    let result = run_validation(fixture("invalid/overlap_apps.xml"), ValidationOptions::default()).unwrap();
-    assert!(result.findings.iter().any(|f| f.rule_id == RuleId::overlap()));
+    let result = run_validation(
+        fixture("invalid/overlap_apps.xml"),
+        ValidationOptions::default(),
+    )
+    .unwrap();
+    assert!(result
+        .findings
+        .iter()
+        .any(|f| f.rule_id == RuleId::overlap()));
 }
 
 #[test]
 fn finds_cnc_overlap() {
-    let result = run_validation(fixture("invalid/cnc_overlap_apps.xml"), ValidationOptions::default()).unwrap();
-    assert!(result.findings.iter().any(|f| f.rule_id == RuleId::cnc_overlap()));
+    let result = run_validation(
+        fixture("invalid/cnc_overlap_apps.xml"),
+        ValidationOptions::default(),
+    )
+    .unwrap();
+    assert!(result
+        .findings
+        .iter()
+        .any(|f| f.rule_id == RuleId::cnc_overlap()));
 }
 
 #[test]
 fn finds_wrong_aces_version() {
-    let result = run_validation(fixture("invalid/wrong_aces_version.xml"), ValidationOptions::default()).unwrap();
-    assert!(result.findings.iter().any(|f| f.rule_id == RuleId::xsd_structure()));
+    let result = run_validation(
+        fixture("invalid/wrong_aces_version.xml"),
+        ValidationOptions::default(),
+    )
+    .unwrap();
+    assert!(result
+        .findings
+        .iter()
+        .any(|f| f.rule_id == RuleId::xsd_structure()));
 }
 
 #[test]
@@ -66,5 +100,8 @@ fn refdb_basevehicle_check() {
         },
     )
     .unwrap();
-    assert!(result.findings.iter().any(|f| f.rule_id == RuleId::vcdb_basevehicle()));
+    assert!(result
+        .findings
+        .iter()
+        .any(|f| f.rule_id == RuleId::vcdb_basevehicle()));
 }

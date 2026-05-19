@@ -6,7 +6,11 @@ fn mini_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/refdb-mini")
 }
 
-fn assert_lookup_matches_query(db: &RefDb, base_vehicle_id: u32, attrs: BTreeMap<&str, Option<u32>>) {
+fn assert_lookup_matches_query(
+    db: &RefDb,
+    base_vehicle_id: u32,
+    attrs: BTreeMap<&str, Option<u32>>,
+) {
     let lookup = db.load_lookup().unwrap();
     let sql_ok = db.valid_vehicle_combo(base_vehicle_id, &attrs).unwrap();
     let lookup_ok = lookup.valid_vehicle_combo(base_vehicle_id, &attrs);

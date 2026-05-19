@@ -54,9 +54,7 @@ impl Check for VcdbAttributesCheck {
                 findings.push(Finding::new(
                     RuleId::vcdb_attributes(),
                     Severity::Error,
-                    format!(
-                        "Vehicle attribute combination invalid for BaseVehicleId {bv}"
-                    ),
+                    format!("Vehicle attribute combination invalid for BaseVehicleId {bv}"),
                     location(file, app),
                 ));
             }

@@ -93,35 +93,35 @@ pub fn format_sarif(report: &ValidationReport) -> anyhow::Result<String> {
     let results: Vec<SarifResult> = report
         .findings
         .iter()
-        .map(|f| {
-            SarifResult {
-                rule_id: f.rule_id.0.clone(),
-                level: severity_to_level(f.severity).to_string(),
-                message: SarifMessage {
-                    text: f.message.clone(),
-                },
-                locations: vec![SarifLocation {
-                    physical_location: SarifPhysicalLocation {
-                        artifact_location: SarifArtifactLocation {
-                            uri: f.location.file.clone(),
-                        },
-                        region: SarifRegion {
-                            start_line: f.location.line.unwrap_or(1),
-                            start_column: f.location.column,
-                            byte_offset: f.location.byte_offset,
-                        },
+        .map(|f| SarifResult {
+            rule_id: f.rule_id.0.clone(),
+            level: severity_to_level(f.severity).to_string(),
+            message: SarifMessage {
+                text: f.message.clone(),
+            },
+            locations: vec![SarifLocation {
+                physical_location: SarifPhysicalLocation {
+                    artifact_location: SarifArtifactLocation {
+                        uri: f.location.file.clone(),
                     },
-                    logical_locations: f
-                        .location
-                        .app_id
-                        .as_ref()
-                        .map(|id| vec![SarifLogicalLocation {
+                    region: SarifRegion {
+                        start_line: f.location.line.unwrap_or(1),
+                        start_column: f.location.column,
+                        byte_offset: f.location.byte_offset,
+                    },
+                },
+                logical_locations: f
+                    .location
+                    .app_id
+                    .as_ref()
+                    .map(|id| {
+                        vec![SarifLogicalLocation {
                             name: format!("App/{id}"),
                             kind: "aces-app".to_string(),
-                        }])
-                        .unwrap_or_default(),
-                }],
-            }
+                        }]
+                    })
+                    .unwrap_or_default(),
+            }],
         })
         .collect();
 

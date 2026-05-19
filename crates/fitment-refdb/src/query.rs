@@ -27,7 +27,9 @@ pub fn valid_vehicle_combo(
         "cylinder_head_type_id",
         "engine_version_id",
     ];
-    let has_engine = engine_attrs.iter().any(|k| attrs.get(*k).and_then(|v| *v).is_some());
+    let has_engine = engine_attrs
+        .iter()
+        .any(|k| attrs.get(*k).and_then(|v| *v).is_some());
     let transmission_id = attrs.get("transmission_id").and_then(|v| *v);
 
     if has_engine {
@@ -67,7 +69,8 @@ fn valid_base_vehicle_attrs(
     sql.push_str(" LIMIT 1");
 
     let mut stmt = conn.prepare(&sql)?;
-    let param_refs: Vec<&dyn duckdb::ToSql> = params.iter().map(|p| p as &dyn duckdb::ToSql).collect();
+    let param_refs: Vec<&dyn duckdb::ToSql> =
+        params.iter().map(|p| p as &dyn duckdb::ToSql).collect();
     let mut rows = stmt.query(param_refs.as_slice())?;
     Ok(rows.next()?.is_some())
 }
@@ -118,7 +121,8 @@ fn valid_engine_combo(
     sql.push_str(" LIMIT 1");
 
     let mut stmt = conn.prepare(&sql)?;
-    let param_refs: Vec<&dyn duckdb::ToSql> = params.iter().map(|p| p as &dyn duckdb::ToSql).collect();
+    let param_refs: Vec<&dyn duckdb::ToSql> =
+        params.iter().map(|p| p as &dyn duckdb::ToSql).collect();
     let mut rows = stmt.query(param_refs.as_slice())?;
     Ok(rows.next()?.is_some())
 }
@@ -150,7 +154,8 @@ fn valid_transmission_combo(
     sql.push_str(" LIMIT 1");
 
     let mut stmt = conn.prepare(&sql)?;
-    let param_refs: Vec<&dyn duckdb::ToSql> = params.iter().map(|p| p as &dyn duckdb::ToSql).collect();
+    let param_refs: Vec<&dyn duckdb::ToSql> =
+        params.iter().map(|p| p as &dyn duckdb::ToSql).collect();
     let mut rows = stmt.query(param_refs.as_slice())?;
     Ok(rows.next()?.is_some())
 }

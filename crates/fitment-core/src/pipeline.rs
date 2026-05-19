@@ -37,7 +37,10 @@ pub struct ValidationResult {
     pub app_count: usize,
 }
 
-pub fn run_validation(path: impl AsRef<Path>, options: ValidationOptions) -> Result<ValidationResult> {
+pub fn run_validation(
+    path: impl AsRef<Path>,
+    options: ValidationOptions,
+) -> Result<ValidationResult> {
     let path = path.as_ref();
     let file = path.display().to_string();
 

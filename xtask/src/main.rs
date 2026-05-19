@@ -23,7 +23,10 @@ fn generate_fixtures() -> Result<()> {
     fs::create_dir_all(&invalid)?;
 
     fs::write(&valid, minimal_valid_aces())?;
-    fs::write(invalid.join("missing_basevehicle.xml"), missing_basevehicle())?;
+    fs::write(
+        invalid.join("missing_basevehicle.xml"),
+        missing_basevehicle(),
+    )?;
     fs::write(invalid.join("duplicate_apps.xml"), duplicate_apps())?;
     fs::write(invalid.join("overlap_apps.xml"), overlap_apps())?;
     fs::write(invalid.join("cnc_overlap_apps.xml"), cnc_overlap_apps())?;
@@ -31,7 +34,10 @@ fn generate_fixtures() -> Result<()> {
 
     generate_refdb_mini(&root.join("fixtures/refdb-mini"))?;
 
-    eprintln!("fixtures generated under {}", root.join("fixtures").display());
+    eprintln!(
+        "fixtures generated under {}",
+        root.join("fixtures").display()
+    );
     Ok(())
 }
 
