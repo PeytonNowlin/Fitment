@@ -1,55 +1,153 @@
 # Fitment
 
-**Fitment** is a fast, cross-platform, open-source ACES validator for the automotive aftermarket. It validates ACES 4.2 catalog exports against structural rules and AutoCare reference data (VCdb, PCdb, Qdb), with output formats built for modern CI and PIM workflows.
+Fitment is an open-source validator for **ACES 4.2** catalog exports in the automotive aftermarket. I built it to catch structural and reference-data problems before files reach distributors and PIM systems—without tying validation to a single vendor toolchain.
 
-## Features (v0.1)
+The CLI streams large XML files, loads AutoCare reference data into a local DuckDB database, and reports findings in formats that work in terminals and CI (human, JSON, NDJSON, SARIF).
 
-- Streaming ACES 4.2 XML parser
-- Structural / XSD-subset validation
-- Duplicate, overlap, and CNC overlap detection
-- VCdb, PCdb, and Qdb reference validation (via DuckDB)
-- Net-change diff between two ACES files
-- Human, JSON, NDJSON, and SARIF 2.1.0 output
-- Suppression via `.fitment-ignore`
-- Cross-platform static binary (Linux, macOS, Windows)
+**Status:** v0.1 — ACES 4.2 only. This is a focused subset validator, not a full replacement for commercial tools such as ACES Inspector.
+
+## Why Fitment
+
+Aftermarket catalogs are large, rules are easy to get wrong, and reference data changes on a schedule. I wanted something that:
+
+- Runs on **Linux, macOS, and Windows** from a single static binary
+- Validates **multi‑million application** files in minutes, not hours
+- Separates **structural** checks from **VCdb / PCdb / Qdb** checks
+- Emits **SARIF** and JSON for pipelines, not only human-readable logs
+- Keeps **AutoCare data out of the repository** (you import your own member drops)
+
+## What it does (v0.1)
+
+| Area | Rules | Description |
+|------|-------|-------------|
+| Structure | FIT001 | ACES 4.2 XSD subset (no libxml2): version, required elements, app actions |
+| Catalog hygiene | FIT002–004 | Duplicate apps, overlaps, CNC (configuration notes conflict) |
+| VCdb | FIT005–006 | Base vehicle exists; vehicle attribute combinations match reference rows |
+| PCdb | FIT007 | Part type, position, and part-type/position pairs |
+| Qdb | FIT008 | Qualifier IDs |
+| Diff | — | Stable app identity and net-change report between two ACES files |
+
+Suppressions are supported via `.fitment-ignore`. See [docs/cli.md](docs/cli.md) for flags and rule details.
+
+## Performance
+
+On a real-world export (~1.29M applications, ~460MB XML), on Apple Silicon:
+
+| Configuration | Typical time |
+|---------------|--------------|
+| Structural checks only (no refdb) | ~2 minutes |
+| Full validation with imported refdb | **~40–45 seconds** |
+
+Reference lookups use an in-memory index loaded once per run; the refdb is not queried per application row. Importing VCdb/PCdb/Qdb from AutoCare ASCII is a separate, offline step.
+
+Match your imported VCdb drop to the **`VcdbVersionDate`** (and related dates) in the ACES header. If the catalog was built against a newer VCdb than you imported, you will see **FIT005** (unknown base vehicle) and duplicate **FIT006** noise for the same apps.
+
+## Requirements
+
+- [Rust](https://www.rust-lang.org/) 1.78+ (see `rust-toolchain.toml`)
+- **AutoCare member** ASCII drops for reference validation (VCdb, PCdb, Qdb)
+- An ACES **4.2** XML file to validate
+
+Fitment does **not** ship AutoCare reference data.
 
 ## Quick start
 
+### Build
+
 ```bash
-# Build from source
-cargo install --path crates/fitment-cli
-
-# Import AutoCare ASCII reference data (member credentials required)
-fitment import-vcdb /path/to/vcdb_ascii --to fitment-refdb.duckdb
-fitment import-pcdb /path/to/pcdb_ascii --to fitment-refdb.duckdb
-fitment import-qdb /path/to/qdb_ascii --to fitment-refdb.duckdb
-
-# Validate an ACES file
-fitment validate catalog.xml --refdb fitment-refdb.duckdb
-
-# SARIF for CI / pull request annotations
-fitment validate catalog.xml --refdb fitment-refdb.duckdb --format sarif > results.sarif
-
-# Net-change diff
-fitment diff old.xml new.xml
+git clone https://github.com/fitment-validator/fitment.git
+cd fitment
+cargo build --release -p fitment-cli
+# binary: target/release/fitment
 ```
 
-## Reference data
+Or install from the workspace:
 
-VCdb, PCdb, and Qdb are **AutoCare Association** member deliverables. Fitment does not redistribute reference data. You must obtain ASCII drops from AutoCare and import them locally with `fitment import-*`.
+```bash
+cargo install --path crates/fitment-cli
+```
 
-## License
+### Import reference data
 
-Dual-licensed under [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE).
+Point each command at the **extracted** AutoCare ASCII folder (e.g. `AutoCare_VCdb_NA_LDMDHDPS_enUS_ASCII_20260129/`). Fitment discovers dated filenames such as `20260129_BaseVehicle.txt`.
+
+```bash
+export REFDB="$HOME/fitment-refdb.duckdb"
+
+fitment import-vcdb /path/to/AutoCare_VCdb_NA_..._ASCII_YYYYMMDD --to "$REFDB"
+fitment import-pcdb /path/to/AutoCare_PCdb_enUS_ASCII_YYYYMMDD --to "$REFDB"
+fitment import-qdb  /path/to/AutoCare_Qdb_enUS_ASCII_YYYYMMDD  --to "$REFDB"
+```
+
+See [docs/refdb.md](docs/refdb.md) for supported tables and layout.
+
+### Validate
+
+```bash
+fitment validate catalog.xml --refdb "$REFDB"
+fitment validate catalog.xml --refdb "$REFDB" --severity error
+fitment validate catalog.xml --refdb "$REFDB" --format sarif > results.sarif
+```
+
+Exit code **1** when any error-severity finding remains (after suppressions).
+
+### Diff two catalogs
+
+```bash
+fitment diff previous.xml current.xml
+fitment diff previous.xml current.xml --format json
+```
+
+## Output formats
+
+| Format | Use case |
+|--------|----------|
+| `human` | Local debugging (default, colorized) |
+| `json` | Single document with summary and all findings |
+| `ndjson` | One finding per line for streaming |
+| `sarif` | GitHub, Azure DevOps, and other SARIF 2.1.0 consumers |
+
+SARIF shape and rule help URIs are documented in [docs/sarif.md](docs/sarif.md).
+
+## Project layout
+
+```
+crates/fitment-core   — parser, model, checks, diff
+crates/fitment-refdb  — DuckDB schema, ASCII importers, lookups
+crates/fitment-report — formatters
+crates/fitment-cli    — fitment binary
+fixtures/             — synthetic ACES and mini refdb (no AutoCare data)
+docs/                 — CLI, refdb, SARIF, architecture
+```
+
+## Development
+
+```bash
+cargo test --workspace
+cargo fmt --all
+cargo clippy --workspace -- -D warnings
+cargo run -p xtask -- generate-fixtures
+```
+
+Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Agent-oriented notes: [AGENTS.md](AGENTS.md).
 
 ## Roadmap
 
-- HTTP server mode for CI/PIM integration
-- Declarative YAML rules engine
-- VCdb coverage analytics
-- Cross-file brand analysis
-- Suggested fixes
-- PIES validation
-- Desktop GUI (Tauri)
+Planned directions (not committed timelines):
 
-See [docs/architecture.md](docs/architecture.md) for design details.
+- HTTP API for CI and PIM integration
+- Declarative rule configuration (YAML)
+- VCdb coverage and cross-file analytics
+- Clearer reporting when FIT005 and FIT006 overlap
+- PIES validation
+- Optional desktop UI
+
+Design notes: [docs/architecture.md](docs/architecture.md).
+
+## License
+
+Licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT License](LICENSE-MIT) at your option.
+
+## Acknowledgments
+
+ACES and AutoCare database names refer to standards and products of the AutoCare Association. Fitment is an independent project and is not endorsed by AutoCare.
