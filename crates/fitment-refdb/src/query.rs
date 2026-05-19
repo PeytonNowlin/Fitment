@@ -34,8 +34,8 @@ pub fn valid_vehicle_combo(
         return valid_engine_combo(conn, base_vehicle_id, attrs);
     }
 
-    if transmission_id.is_some() {
-        return valid_transmission_combo(conn, base_vehicle_id, attrs, transmission_id.unwrap());
+    if let Some(tid) = transmission_id {
+        return valid_transmission_combo(conn, base_vehicle_id, attrs, tid);
     }
 
     valid_base_vehicle_attrs(conn, base_vehicle_id, attrs)

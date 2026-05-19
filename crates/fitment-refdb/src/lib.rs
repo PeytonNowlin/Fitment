@@ -1,10 +1,12 @@
 //! DuckDB-backed reference database for VCdb, PCdb, and Qdb.
 
 mod import;
+mod lookup;
 mod query;
 mod schema;
 
 pub use import::{import_pcdb, import_qdb, import_vcdb};
+pub use lookup::RefDbLookup;
 pub use schema::init_schema;
 
 use anyhow::{Context, Result};
@@ -78,5 +80,10 @@ impl RefDb {
 
     pub fn meta(&self) -> Result<BTreeMap<String, String>> {
         self.with_conn(query::read_meta)
+    }
+
+    /// Load all reference IDs and valid vehicle combos into memory for fast validation.
+    pub fn load_lookup(&self) -> Result<RefDbLookup> {
+        self.with_conn(lookup::load_lookup)
     }
 }

@@ -3,11 +3,11 @@ use crate::finding::{Finding, Location};
 use crate::model::App;
 use crate::rule::RuleId;
 use crate::severity::Severity;
-use fitment_refdb::RefDb;
+use fitment_refdb::RefDbLookup;
 use std::sync::Arc;
 
 pub struct QdbQualifierCheck {
-    pub db: Arc<RefDb>,
+    pub lookup: Arc<RefDbLookup>,
 }
 
 impl Check for QdbQualifierCheck {
@@ -19,7 +19,7 @@ impl Check for QdbQualifierCheck {
         let mut findings = Vec::new();
         for app in apps {
             for q in &app.qualifiers {
-                if !self.db.qualifier_exists(q.qualifier_id).unwrap_or(false) {
+                if !self.lookup.qualifier_exists(q.qualifier_id) {
                     findings.push(Finding::new(
                         RuleId::qdb_qualifier(),
                         Severity::Error,

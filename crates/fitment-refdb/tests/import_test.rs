@@ -13,10 +13,11 @@ fn imports_mini_refdb() {
     import_pcdb(&db, root.join("pcdb")).unwrap();
     import_qdb(&db, root.join("qdb")).unwrap();
 
-    assert!(db.basevehicle_exists(1001).unwrap());
-    assert!(!db.basevehicle_exists(8888).unwrap());
-    assert!(db.part_type_exists(500).unwrap());
-    assert!(db.position_valid_for_part_type(500, 1).unwrap());
-    assert!(!db.position_valid_for_part_type(500, 99).unwrap());
-    assert!(db.qualifier_exists(10).unwrap());
+    let lookup = db.load_lookup().unwrap();
+    assert!(lookup.basevehicle_exists(1001));
+    assert!(!lookup.basevehicle_exists(8888));
+    assert!(lookup.part_type_exists(500));
+    assert!(lookup.position_valid_for_part_type(500, 1));
+    assert!(!lookup.position_valid_for_part_type(500, 99));
+    assert!(lookup.qualifier_exists(10));
 }

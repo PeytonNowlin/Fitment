@@ -3,11 +3,11 @@ use crate::finding::{Finding, Location};
 use crate::model::App;
 use crate::rule::RuleId;
 use crate::severity::Severity;
-use fitment_refdb::RefDb;
+use fitment_refdb::RefDbLookup;
 use std::sync::Arc;
 
 pub struct PcdbPartTypePositionCheck {
-    pub db: Arc<RefDb>,
+    pub lookup: Arc<RefDbLookup>,
 }
 
 impl Check for PcdbPartTypePositionCheck {
@@ -19,7 +19,7 @@ impl Check for PcdbPartTypePositionCheck {
         let mut findings = Vec::new();
         for app in apps {
             if let Some(pt) = app.part_type_id {
-                if !self.db.part_type_exists(pt).unwrap_or(false) {
+                if !self.lookup.part_type_exists(pt) {
                     findings.push(Finding::new(
                         RuleId::pcdb_parttype_position(),
                         Severity::Error,
@@ -29,11 +29,7 @@ impl Check for PcdbPartTypePositionCheck {
                 }
             }
             if let (Some(pt), Some(pos)) = (app.part_type_id, app.position_id) {
-                if !self
-                    .db
-                    .position_valid_for_part_type(pt, pos)
-                    .unwrap_or(false)
-                {
+                if !self.lookup.position_valid_for_part_type(pt, pos) {
                     findings.push(Finding::new(
                         RuleId::pcdb_parttype_position(),
                         Severity::Error,

@@ -12,15 +12,6 @@ fn fixture(name: &str) -> PathBuf {
         .join(name)
 }
 
-fn mini_refdb() -> RefDb {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/refdb-mini");
-    let db = RefDb::open_in_memory().unwrap();
-    import_vcdb(&db, root.join("vcdb")).unwrap();
-    import_pcdb(&db, root.join("pcdb")).unwrap();
-    import_qdb(&db, root.join("qdb")).unwrap();
-    db
-}
-
 #[test]
 fn parses_minimal_valid() {
     let doc = parser::parse_file(fixture("valid/minimal.xml")).unwrap();
@@ -61,11 +52,15 @@ fn finds_wrong_aces_version() {
 
 #[test]
 fn refdb_basevehicle_check() {
-    let db = Arc::new(mini_refdb());
+    let db = RefDb::open_in_memory().unwrap();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/refdb-mini");
+    import_vcdb(&db, root.join("vcdb")).unwrap();
+    import_pcdb(&db, root.join("pcdb")).unwrap();
+    import_qdb(&db, root.join("qdb")).unwrap();
     let result = run_validation(
         fixture("invalid/bad_vcdb.xml"),
         ValidationOptions {
-            refdb: Some(db),
+            refdb: Some(Arc::new(db)),
             severity_threshold: Severity::Error,
             ..Default::default()
         },

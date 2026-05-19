@@ -3,11 +3,11 @@ use crate::finding::{Finding, Location};
 use crate::model::App;
 use crate::rule::RuleId;
 use crate::severity::Severity;
-use fitment_refdb::RefDb;
+use fitment_refdb::RefDbLookup;
 use std::sync::Arc;
 
 pub struct VcdbBaseVehicleCheck {
-    pub db: Arc<RefDb>,
+    pub lookup: Arc<RefDbLookup>,
 }
 
 impl Check for VcdbBaseVehicleCheck {
@@ -21,7 +21,7 @@ impl Check for VcdbBaseVehicleCheck {
             let Some(bv) = app.base_vehicle_id else {
                 continue;
             };
-            if !self.db.basevehicle_exists(bv).unwrap_or(false) {
+            if !self.lookup.basevehicle_exists(bv) {
                 findings.push(Finding::new(
                     RuleId::vcdb_basevehicle(),
                     Severity::Error,
@@ -35,7 +35,7 @@ impl Check for VcdbBaseVehicleCheck {
 }
 
 pub struct VcdbAttributesCheck {
-    pub db: Arc<RefDb>,
+    pub lookup: Arc<RefDbLookup>,
 }
 
 impl Check for VcdbAttributesCheck {
@@ -50,26 +50,15 @@ impl Check for VcdbAttributesCheck {
                 continue;
             };
             let attrs = app.vehicle_attributes();
-            match self.db.valid_vehicle_combo(bv, &attrs) {
-                Ok(true) => {}
-                Ok(false) => {
-                    findings.push(Finding::new(
-                        RuleId::vcdb_attributes(),
-                        Severity::Error,
-                        format!(
-                            "Vehicle attribute combination invalid for BaseVehicleId {bv}"
-                        ),
-                        location(file, app),
-                    ));
-                }
-                Err(e) => {
-                    findings.push(Finding::new(
-                        RuleId::vcdb_attributes(),
-                        Severity::Error,
-                        format!("VCdb query failed: {e}"),
-                        location(file, app),
-                    ));
-                }
+            if !self.lookup.valid_vehicle_combo(bv, &attrs) {
+                findings.push(Finding::new(
+                    RuleId::vcdb_attributes(),
+                    Severity::Error,
+                    format!(
+                        "Vehicle attribute combination invalid for BaseVehicleId {bv}"
+                    ),
+                    location(file, app),
+                ));
             }
         }
         findings

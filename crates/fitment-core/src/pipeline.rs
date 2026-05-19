@@ -61,10 +61,17 @@ pub fn run_validation(path: impl AsRef<Path>, options: ValidationOptions) -> Res
     ];
 
     if let Some(db) = options.refdb.clone() {
-        checks.push(Box::new(VcdbBaseVehicleCheck { db: db.clone() }));
-        checks.push(Box::new(VcdbAttributesCheck { db: db.clone() }));
-        checks.push(Box::new(PcdbPartTypePositionCheck { db: db.clone() }));
-        checks.push(Box::new(QdbQualifierCheck { db }));
+        let lookup = Arc::new(db.load_lookup()?);
+        checks.push(Box::new(VcdbBaseVehicleCheck {
+            lookup: lookup.clone(),
+        }));
+        checks.push(Box::new(VcdbAttributesCheck {
+            lookup: lookup.clone(),
+        }));
+        checks.push(Box::new(PcdbPartTypePositionCheck {
+            lookup: lookup.clone(),
+        }));
+        checks.push(Box::new(QdbQualifierCheck { lookup }));
     }
 
     let check_findings: Vec<Vec<Finding>> = checks
