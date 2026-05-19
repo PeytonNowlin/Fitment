@@ -1,10 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// Parsed ACES 4.2 document metadata and applications.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AcesDocument {
-    /// From `<ACES version="…">` when present.
     pub aces_version: Option<String>,
     pub header: Header,
     pub apps: Vec<App>,
@@ -22,7 +20,6 @@ pub struct Header {
     pub aces_version: Option<String>,
 }
 
-/// A single ACES application (fitment) record.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct App {
     pub app_id: String,
@@ -84,7 +81,6 @@ pub struct NoteRef {
 }
 
 impl App {
-    /// Stable identity for diffing: part + vehicle slice + part type/position + qualifiers.
     pub fn identity_key(&self) -> String {
         let mut parts = vec![
             self.part.clone().unwrap_or_default(),
@@ -104,7 +100,6 @@ impl App {
         parts.join("|")
     }
 
-    /// Vehicle attribute tuple for VCdb validation.
     pub fn vehicle_attributes(&self) -> BTreeMap<&'static str, Option<u32>> {
         BTreeMap::from([
             ("sub_model_id", self.sub_model_id),
@@ -142,7 +137,6 @@ impl App {
         ])
     }
 
-    /// Overlap key: same part on same base vehicle and part type.
     pub fn overlap_group_key(&self) -> Option<String> {
         let part = self.part.as_ref()?;
         let bv = self.base_vehicle_id?;
@@ -150,7 +144,6 @@ impl App {
         Some(format!("{part}|{bv}|{pt}"))
     }
 
-    /// CNC overlap considers qualifiers in the group key.
     pub fn cnc_group_key(&self) -> Option<String> {
         let base = self.overlap_group_key()?;
         let mut qids: Vec<u32> = self.qualifiers.iter().map(|q| q.qualifier_id).collect();

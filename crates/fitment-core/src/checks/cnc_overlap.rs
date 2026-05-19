@@ -5,7 +5,6 @@ use crate::rule::RuleId;
 use crate::severity::Severity;
 use std::collections::HashMap;
 
-/// Configuration Notes Conflict: overlapping apps with identical qualifier sets.
 pub struct CncOverlapCheck;
 
 impl Check for CncOverlapCheck {

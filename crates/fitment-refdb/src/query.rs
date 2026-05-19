@@ -160,37 +160,6 @@ fn valid_transmission_combo(
     Ok(rows.next()?.is_some())
 }
 
-pub fn part_type_exists(conn: &Connection, id: u32) -> Result<bool> {
-    let mut stmt = conn.prepare("SELECT 1 FROM part_type WHERE part_type_id = ? LIMIT 1")?;
-    let mut rows = stmt.query([id])?;
-    Ok(rows.next()?.is_some())
-}
-
-pub fn position_valid_for_part_type(
-    conn: &Connection,
-    part_type_id: u32,
-    position_id: u32,
-) -> Result<bool> {
-    let mut stmt = conn.prepare(
-        "SELECT 1 FROM part_type_position WHERE part_type_id = ? AND position_id = ? LIMIT 1",
-    )?;
-    let mut rows = stmt.query([part_type_id, position_id])?;
-    if rows.next()?.is_some() {
-        return Ok(true);
-    }
-
-    // Fallback: position exists in PCdb Positions when CodeMaster pair is missing.
-    let mut stmt = conn.prepare("SELECT 1 FROM position WHERE position_id = ? LIMIT 1")?;
-    let mut rows = stmt.query([position_id])?;
-    Ok(rows.next()?.is_some())
-}
-
-pub fn qualifier_exists(conn: &Connection, id: u32) -> Result<bool> {
-    let mut stmt = conn.prepare("SELECT 1 FROM qualifier WHERE qualifier_id = ? LIMIT 1")?;
-    let mut rows = stmt.query([id])?;
-    Ok(rows.next()?.is_some())
-}
-
 pub fn read_meta(conn: &Connection) -> Result<std::collections::BTreeMap<String, String>> {
     let mut stmt = conn.prepare("SELECT key, value FROM meta")?;
     let mut rows = stmt.query([])?;

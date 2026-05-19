@@ -2,7 +2,6 @@ use crate::severity::Severity;
 use serde::{Deserialize, Serialize};
 use std::borrow::Borrow;
 
-/// Stable rule identifier (e.g. `FIT001`).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct RuleId(pub String);

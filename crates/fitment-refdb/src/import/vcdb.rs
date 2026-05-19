@@ -4,7 +4,6 @@ use anyhow::Result;
 use duckdb::Connection;
 use std::path::Path;
 
-/// Import VCdb ASCII tables from an AutoCare drop directory.
 pub fn import_vcdb(db: &RefDb, dir: impl AsRef<Path>) -> Result<()> {
     let dir = dir.as_ref();
     db.with_conn(|conn| {

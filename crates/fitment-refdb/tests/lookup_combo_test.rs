@@ -29,7 +29,7 @@ fn lookup_matches_query_on_mini_refdb() {
     import_qdb(&db, root.join("qdb")).unwrap();
 
     let no_attrs = BTreeMap::new();
-    assert_lookup_matches_query(&db, 1001, no_attrs.clone());
+    assert_lookup_matches_query(&db, 1001, no_attrs);
 
     let mut submodel_only = BTreeMap::new();
     submodel_only.insert("sub_model_id", Some(5));

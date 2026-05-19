@@ -2,7 +2,6 @@ use anyhow::Result;
 use duckdb::Connection;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-/// In-memory sets loaded once for O(1) refdb validation over large ACES files.
 pub struct RefDbLookup {
     pub base_vehicles: HashSet<u32>,
     pub part_types: HashSet<u32>,
@@ -171,7 +170,6 @@ impl RefDbLookup {
     }
 }
 
-/// App attribute present → must equal VCdb row; omitted → wildcard (matches query.rs).
 fn optional_attr_matches(app: Option<u32>, db: Option<u32>) -> bool {
     match app {
         None => true,
@@ -185,39 +183,20 @@ fn vehicle_row_matches(row: &VehicleRow, attrs: &BTreeMap<&str, Option<u32>>) ->
 }
 
 fn engine_combo_matches(combo: &EngineCombo, attrs: &BTreeMap<&str, Option<u32>>) -> bool {
-    optional_attr_matches(
-        attrs.get("sub_model_id").and_then(|v| *v),
-        combo.sub_model_id,
-    ) && optional_attr_matches(attrs.get("region_id").and_then(|v| *v), combo.region_id)
-        && optional_attr_matches(
-            attrs.get("engine_base_id").and_then(|v| *v),
-            combo.engine_base_id,
-        )
-        && optional_attr_matches(
-            attrs.get("engine_designation_id").and_then(|v| *v),
-            combo.engine_designation_id,
-        )
-        && optional_attr_matches(
-            attrs.get("engine_vin_id").and_then(|v| *v),
-            combo.engine_vin_id,
-        )
-        && optional_attr_matches(attrs.get("valves_id").and_then(|v| *v), combo.valves_id)
-        && optional_attr_matches(
-            attrs.get("fuel_type_id").and_then(|v| *v),
-            combo.fuel_type_id,
-        )
-        && optional_attr_matches(
-            attrs.get("aspiration_id").and_then(|v| *v),
-            combo.aspiration_id,
-        )
-        && optional_attr_matches(
-            attrs.get("cylinder_head_type_id").and_then(|v| *v),
-            combo.cylinder_head_type_id,
-        )
-        && optional_attr_matches(
-            attrs.get("engine_version_id").and_then(|v| *v),
-            combo.engine_version_id,
-        )
+    [
+        ("sub_model_id", combo.sub_model_id),
+        ("region_id", combo.region_id),
+        ("engine_base_id", combo.engine_base_id),
+        ("engine_designation_id", combo.engine_designation_id),
+        ("engine_vin_id", combo.engine_vin_id),
+        ("valves_id", combo.valves_id),
+        ("fuel_type_id", combo.fuel_type_id),
+        ("aspiration_id", combo.aspiration_id),
+        ("cylinder_head_type_id", combo.cylinder_head_type_id),
+        ("engine_version_id", combo.engine_version_id),
+    ]
+    .iter()
+    .all(|(name, db)| optional_attr_matches(attrs.get(*name).and_then(|v| *v), *db))
 }
 
 fn load_vehicle_rows(conn: &Connection) -> Result<HashMap<u32, Vec<VehicleRow>>> {
@@ -329,40 +308,4 @@ fn table_has_rows(conn: &Connection, table: &str) -> Result<bool> {
     let mut stmt = conn.prepare(&sql)?;
     let mut rows = stmt.query([])?;
     Ok(rows.next()?.is_some())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn optional_attr_matches_wildcard_when_app_omits() {
-        assert!(optional_attr_matches(None, Some(5)));
-        assert!(optional_attr_matches(None, None));
-        assert!(optional_attr_matches(Some(5), Some(5)));
-        assert!(!optional_attr_matches(Some(5), Some(6)));
-        assert!(!optional_attr_matches(Some(5), None));
-    }
-
-    #[test]
-    fn engine_combo_matches_without_submodel_or_region() {
-        let combo = EngineCombo {
-            sub_model_id: Some(10),
-            region_id: Some(20),
-            engine_base_id: Some(100),
-            engine_designation_id: None,
-            engine_vin_id: None,
-            valves_id: None,
-            fuel_type_id: None,
-            aspiration_id: None,
-            cylinder_head_type_id: None,
-            engine_version_id: None,
-        };
-        let mut attrs = BTreeMap::new();
-        attrs.insert("engine_base_id", Some(100));
-        assert!(engine_combo_matches(&combo, &attrs));
-
-        attrs.insert("sub_model_id", Some(99));
-        assert!(!engine_combo_matches(&combo, &attrs));
-    }
 }
