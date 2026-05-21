@@ -27,3 +27,69 @@ jobs:
         with:
           files: target/distrib/*
           generate_release_notes: true
+
+  desktop-macos:
+    runs-on: macos-14
+    needs: dist
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install frontend dependencies
+        working-directory: crates/fitment-desktop
+        run: npm install
+
+      - name: Build frontend
+        working-directory: crates/fitment-desktop
+        run: npm run build
+
+      - name: Build macOS desktop bundle
+        working-directory: crates/fitment-desktop
+        run: npm run tauri build
+
+      - name: Upload macOS desktop artifact
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            target/release/bundle/dmg/*.dmg
+            target/release/bundle/macos/*.app.tar.gz
+
+  desktop-windows:
+    runs-on: windows-latest
+    needs: dist
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install frontend dependencies
+        working-directory: crates/fitment-desktop
+        run: npm install
+
+      - name: Build frontend
+        working-directory: crates/fitment-desktop
+        run: npm run build
+
+      - name: Build Windows desktop bundle
+        working-directory: crates/fitment-desktop
+        run: npm run tauri build
+
+      - name: Upload Windows desktop artifact
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            target/release/bundle/msi/*.msi
+            target/release/bundle/nsis/*.exe

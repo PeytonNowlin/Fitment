@@ -6,6 +6,8 @@
 - `crates/fitment-refdb` — DuckDB schema, ASCII importers, queries
 - `crates/fitment-report` — human, JSON, SARIF formatters
 - `crates/fitment-cli` — `fitment` binary
+- `crates/fitment-app` — shared orchestration for CLI and desktop
+- `crates/fitment-desktop` — Tauri 2 + Svelte desktop UI (`src-tauri/` Rust crate)
 - `xtask` — fixture generation
 - `fixtures/` — synthetic test ACES XML and mini refdb ASCII
 - `schemas/` — vendored ACES 4.2 XSD (reference only for v0.1 subset validator)

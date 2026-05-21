@@ -140,7 +140,7 @@ Planned directions (not committed timelines):
 - VCdb coverage and cross-file analytics
 - Clearer reporting when FIT005 and FIT006 overlap
 - PIES validation
-- Optional desktop UI
+- Desktop UI (Tauri) — see [docs/desktop.md](docs/desktop.md)
 
 Design notes: [docs/architecture.md](docs/architecture.md).
 

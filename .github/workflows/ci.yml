@@ -43,3 +43,34 @@ jobs:
 
       - name: build release
         run: cargo build --release -p fitment-cli
+
+  desktop:
+    name: desktop (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+          - os: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install frontend dependencies
+        working-directory: crates/fitment-desktop
+        run: npm install
+
+      - name: Build frontend
+        working-directory: crates/fitment-desktop
+        run: npm run build
+
+      - name: Build desktop (release)
+        run: cargo build --release -p fitment-desktop

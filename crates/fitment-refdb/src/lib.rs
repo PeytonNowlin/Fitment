@@ -68,4 +68,17 @@ impl RefDb {
     pub fn load_lookup(&self) -> Result<RefDbLookup> {
         self.with_conn(lookup::load_lookup)
     }
+
+    pub fn count_table(&self, table: &str) -> Result<u64> {
+        self.with_conn(|conn| {
+            let sql = format!("SELECT COUNT(*) FROM {table}");
+            let mut stmt = conn.prepare(&sql)?;
+            let mut rows = stmt.query([])?;
+            if let Some(row) = rows.next()? {
+                let n: i64 = row.get(0)?;
+                return Ok(n as u64);
+            }
+            Ok(0)
+        })
+    }
 }

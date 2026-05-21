@@ -4,7 +4,9 @@ members = [
     "crates/fitment-core",
     "crates/fitment-refdb",
     "crates/fitment-report",
+    "crates/fitment-app",
     "crates/fitment-cli",
+    "crates/fitment-desktop/src-tauri",
     "xtask",
 ]
 default-members = ["crates/fitment-cli"]
@@ -33,6 +35,7 @@ insta = { version = "1.42", features = ["json"] }
 fitment-core = { path = "crates/fitment-core" }
 fitment-refdb = { path = "crates/fitment-refdb" }
 fitment-report = { path = "crates/fitment-report" }
+fitment-app = { path = "crates/fitment-app" }
 
 [profile.release]
 lto = true

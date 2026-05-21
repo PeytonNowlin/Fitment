@@ -1,14 +1,20 @@
 /target/
 **/*.rs.bk
 *.pdb
+
 .DS_Store
-*.duckdb
-*.duckdb.wal
-fitment-refdb.duckdb
+Thumbs.db
+
 .env
+.env.local
+.env.*.local
+
 .idea/
 .vscode/
 *.snap.new
+
+*.duckdb
+*.duckdb.wal
 
 # AutoCare / customer data — keep outside repo; never commit
 fitment-refdb.duckdb
@@ -16,3 +22,10 @@ fitment-results*.json
 fitment-results*.sarif
 fitment-autocare-staging/
 aces-sample*.xml
+results.sarif
+results.json
+
+# Fitment desktop (Tauri + Vite)
+crates/fitment-desktop/node_modules/
+crates/fitment-desktop/dist/
+crates/fitment-desktop/src-tauri/gen/

@@ -14,8 +14,8 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+fitment-app = { workspace = true }
 fitment-core = { workspace = true }
-fitment-refdb = { workspace = true }
 fitment-report = { workspace = true }
 rayon.workspace = true
 serde_json.workspace = true
