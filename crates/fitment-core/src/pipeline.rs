@@ -7,6 +7,7 @@ use crate::finding::Finding;
 use crate::parser;
 use crate::schema;
 use crate::severity::Severity;
+use crate::summary::{build_summary, suppress_redundant_fit006, ValidationSummary};
 use crate::suppress;
 use anyhow::Result;
 use fitment_refdb::RefDb;
@@ -35,6 +36,7 @@ impl Default for ValidationOptions {
 pub struct ValidationResult {
     pub findings: Vec<Finding>,
     pub app_count: usize,
+    pub summary: ValidationSummary,
 }
 
 pub fn run_validation(
@@ -86,6 +88,8 @@ pub fn run_validation(
         findings.extend(batch);
     }
 
+    let suppressed_fit006 = suppress_redundant_fit006(&mut findings);
+
     findings = suppress::apply_suppressions(findings, &options.suppressions);
 
     findings.retain(|f| f.severity.meets_threshold(options.severity_threshold));
@@ -97,8 +101,11 @@ pub fn run_validation(
             .then_with(|| a.rule_id.0.cmp(&b.rule_id.0))
     });
 
+    let summary = build_summary(&findings, suppressed_fit006);
+
     Ok(ValidationResult {
         findings,
         app_count,
+        summary,
     })
 }

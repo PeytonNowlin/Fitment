@@ -5,7 +5,7 @@
 Validate an ACES 4.2 XML file.
 
 ```bash
-fitment validate catalog.xml [--refdb PATH] [--format FORMAT] [--severity LEVEL] [--suppress FILE] [--threads N]
+fitment validate catalog.xml [--refdb PATH] [--format FORMAT] [--severity LEVEL] [--suppress FILE] [--threads N] [--summary]
 ```
 
 | Flag | Default | Description |
@@ -15,6 +15,7 @@ fitment validate catalog.xml [--refdb PATH] [--format FORMAT] [--severity LEVEL]
 | `--severity` | `warning` | Minimum severity: `error`, `warning`, `info`, `all` |
 | `--suppress` | — | `.fitment-ignore` suppression file |
 | `--threads` | — | Rayon thread pool size |
+| `--summary` | off | Per-rule finding counts; JSON includes a `summary` object |
 
 Exit code `1` when any error-severity finding remains after suppression.
 
@@ -54,6 +55,8 @@ Configuration Notes Conflict: overlapping apps with the same qualifier set.
 ### FIT006 — vcdb-attributes
 
 Vehicle attributes must match a valid VCdb vehicle row for the base vehicle.
+
+If FIT005 already failed for the same app, FIT006 is not reported (the base vehicle is missing, so attribute validation is skipped).
 
 ### FIT007 — pcdb-parttype-position
 

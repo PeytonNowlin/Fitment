@@ -104,4 +104,12 @@ fn refdb_basevehicle_check() {
         .findings
         .iter()
         .any(|f| f.rule_id == RuleId::vcdb_basevehicle()));
+    assert!(
+        !result
+            .findings
+            .iter()
+            .any(|f| f.rule_id == RuleId::vcdb_attributes()),
+        "FIT006 is redundant when FIT005 fires on the same app"
+    );
+    assert_eq!(result.summary.suppressed_fit006, 1);
 }

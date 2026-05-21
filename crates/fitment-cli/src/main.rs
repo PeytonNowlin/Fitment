@@ -38,6 +38,9 @@ enum Commands {
         suppress: Option<PathBuf>,
         #[arg(long)]
         threads: Option<usize>,
+        /// Print per-rule counts (and suppressed redundant FIT006) after findings
+        #[arg(long)]
+        summary: bool,
     },
     /// Net-change diff between two ACES files
     Diff {
@@ -85,7 +88,8 @@ fn main() -> Result<ExitCode> {
             severity,
             suppress,
             threads,
-        } => cmd_validate(file, refdb, format, severity, suppress, threads),
+            summary,
+        } => cmd_validate(file, refdb, format, severity, suppress, threads, summary),
         Commands::Diff { old, new, format } => cmd_diff(old, new, format),
         Commands::ImportVcdb { dir, to } => cmd_import_vcdb(dir, to),
         Commands::ImportPcdb { dir, to } => cmd_import_pcdb(dir, to),
@@ -101,6 +105,7 @@ fn cmd_validate(
     severity: String,
     suppress: Option<PathBuf>,
     threads: Option<usize>,
+    summary: bool,
 ) -> Result<ExitCode> {
     let output_format = OutputFormat::parse(&format)
         .with_context(|| format!("unknown format '{format}', use human|json|ndjson|sarif"))?;
@@ -137,6 +142,7 @@ fn cmd_validate(
         app_count: result.app_count,
         finding_count: result.findings.len(),
         findings: result.findings,
+        summary: if summary { Some(result.summary) } else { None },
     };
 
     let has_errors = report

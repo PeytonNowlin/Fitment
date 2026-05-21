@@ -10,6 +10,7 @@ pub use sarif::format_sarif;
 
 use fitment_core::diff::DiffResult;
 use fitment_core::finding::Finding;
+use fitment_core::ValidationSummary;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,6 +42,8 @@ pub struct ValidationReport {
     pub app_count: usize,
     pub finding_count: usize,
     pub findings: Vec<Finding>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summary: Option<ValidationSummary>,
 }
 
 pub fn format_validation(
@@ -53,6 +56,10 @@ pub fn format_validation(
         OutputFormat::Ndjson => Ok(format_ndjson(&report.findings)?),
         OutputFormat::Sarif => Ok(format_sarif(report)?),
     }
+}
+
+pub fn format_summary_human(summary: &ValidationSummary) -> String {
+    crate::human::format_summary(summary)
 }
 
 pub fn format_diff_human(diff: &DiffResult) -> String {

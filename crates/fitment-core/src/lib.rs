@@ -10,6 +10,7 @@ pub mod pipeline;
 pub mod rule;
 pub mod schema;
 pub mod severity;
+pub mod summary;
 pub mod suppress;
 
 pub use check::Check;
@@ -19,3 +20,4 @@ pub use model::{AcesDocument, App, Header};
 pub use pipeline::{run_validation, ValidationOptions, ValidationResult};
 pub use rule::RuleId;
 pub use severity::Severity;
+pub use summary::{build_summary, suppress_redundant_fit006, ValidationSummary};

@@ -11,6 +11,7 @@ fn sample_report() -> ValidationReport {
         file: "catalog.xml".into(),
         app_count: 1,
         finding_count: 1,
+        summary: None,
         findings: vec![Finding::new(
             RuleId::xsd_structure(),
             Severity::Error,
