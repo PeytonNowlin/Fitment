@@ -7,9 +7,9 @@
 | Finding field | SARIF |
 |---------------|-------|
 | `location.file` | `artifactLocation.uri` |
-| `location.line` | `region.startLine` |
-| `location.column` | `region.startColumn` |
-| `location.byte_offset` | `region.byteOffset` |
+| `location.line` | `region.startLine` (1-based line) |
+| `location.column` | `region.startColumn` (1-based offset within the line) |
+| `location.byte_offset` | `region.byteOffset` (absolute byte position) |
 | `location.app_id` | `logicalLocations[].name` (`App/{id}`) |
 | `rule_id` | `ruleId` and `tool.driver.rules[].id` |
 | `severity` | `level` (`error`, `warning`, `note`) |
@@ -33,6 +33,13 @@
   with:
     sarif_file: results.sarif
 ```
+
+## Single-line ACES files
+
+Most ACES exporters write the document on one line. In that case every finding
+will have `region.startLine: 1` and a very large `region.startColumn` (the
+offset into the one line, not into the file). Use `region.byteOffset` for
+navigation; the line/column fields are kept for SARIF schema conformance only.
 
 ## Stability
 

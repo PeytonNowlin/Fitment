@@ -16,11 +16,13 @@
 
 ```bash
 cargo build --workspace
-cargo test --workspace
+cargo test --workspace --exclude fitment-desktop
 cargo fmt --all
-cargo clippy --workspace -- -D warnings
+cargo clippy --workspace --exclude fitment-desktop -- -D warnings
 cargo run -p xtask -- generate-fixtures
 ```
+
+GitHub Actions is temporarily disabled (see `.github/workflows/ci.yml` and `release.yml` — both kept on `workflow_dispatch` only). Run the commands above locally before pushing; restore the `on: push / pull_request / tags` triggers when billing is fixed.
 
 ## Rules
 

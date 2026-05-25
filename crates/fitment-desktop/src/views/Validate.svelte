@@ -90,6 +90,12 @@
         Suppressed {summary.suppressed_fit006} redundant FIT006 (FIT005 on same app).
       </p>
     {/if}
+    {#if summary.collapsed_overlap_cluster > 0}
+      <p class="hint">
+        Collapsed {summary.collapsed_overlap_cluster} FIT003/FIT004 findings into the most specific
+        rule on the same app (see <code>details.also_triggers</code>).
+      </p>
+    {/if}
     <p class="hint">Open <strong>Findings</strong> in the sidebar to browse results.</p>
   </section>
 {/if}

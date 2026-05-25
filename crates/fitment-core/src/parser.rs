@@ -109,13 +109,35 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<AcesDocument> {
                 let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
                 if in_app {
                     if let Some(app) = current_app.as_mut() {
-                        if let Some(id) = attr_value(&e, b"id").and_then(|s| s.parse().ok()) {
-                            match name.as_str() {
-                                "BaseVehicle" => app.base_vehicle_id = Some(id),
-                                "PartType" => app.part_type_id = Some(id),
-                                "Position" => app.position_id = Some(id),
-                                tag if is_vehicle_attr(tag) => set_vehicle_attr(app, tag, id),
-                                _ => {}
+                        match name.as_str() {
+                            "Qualifier" => {
+                                if let Some(id) = attr_value(&e, b"id").and_then(|s| s.parse().ok())
+                                {
+                                    app.qualifiers.push(QualifierRef {
+                                        qualifier_id: id,
+                                        text: None,
+                                    });
+                                }
+                            }
+                            "Note" => {
+                                app.notes.push(NoteRef {
+                                    note_id: attr_value(&e, b"id").and_then(|s| s.parse().ok()),
+                                    text: None,
+                                });
+                            }
+                            _ => {
+                                if let Some(id) = attr_value(&e, b"id").and_then(|s| s.parse().ok())
+                                {
+                                    match name.as_str() {
+                                        "BaseVehicle" => app.base_vehicle_id = Some(id),
+                                        "PartType" => app.part_type_id = Some(id),
+                                        "Position" => app.position_id = Some(id),
+                                        tag if is_vehicle_attr(tag) => {
+                                            set_vehicle_attr(app, tag, id)
+                                        }
+                                        _ => {}
+                                    }
+                                }
                             }
                         }
                     }

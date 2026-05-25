@@ -5,10 +5,12 @@
     <BaseVehicle id="1001"/>
     <PartType id="500"/>
     <Part>OVER-1</Part>
+    <Qualifier id="10"/>
   </App>
   <App action="A" id="2">
     <BaseVehicle id="1001"/>
     <PartType id="500"/>
     <Part>OVER-1</Part>
+    <Qualifier id="20"/>
   </App>
 </ACES>

@@ -1,4 +1,5 @@
 use crate::ValidationReport;
+use fitment_core::finding::Location;
 use fitment_core::severity::Severity;
 use fitment_core::ValidationSummary;
 use owo_colors::OwoColorize;
@@ -31,12 +32,7 @@ pub fn format_human(report: &ValidationReport) -> String {
             Severity::Warning => "warning".yellow().to_string(),
             Severity::Info => "info".blue().to_string(),
         };
-        let loc = match (f.location.line, f.location.app_id.as_ref()) {
-            (Some(line), Some(app)) => format!("line {line}, app {app}"),
-            (Some(line), None) => format!("line {line}"),
-            (_, Some(app)) => format!("app {app}"),
-            _ => String::new(),
-        };
+        let loc = format_location(&f.location);
         out.push_str(&format!(
             "{} {} {} — {}\n",
             sev,
@@ -66,6 +62,29 @@ pub fn format_human(report: &ValidationReport) -> String {
     out
 }
 
+/// Render a [`Location`] for human-eyed output.
+///
+/// ACES files are routinely exported as a single line of XML, in which case
+/// `line == 1` is structural noise and the absolute `byte_offset` is the only
+/// number a reader can navigate to. We prefer `byte N` in that case and fall
+/// back to `line:col` for genuinely multi-line documents.
+fn format_location(loc: &Location) -> String {
+    let position = match (loc.line, loc.column, loc.byte_offset) {
+        (Some(1), _, Some(byte)) => Some(format!("byte {byte}")),
+        (Some(line), Some(col), _) if line > 1 => Some(format!("line {line}:{col}")),
+        (Some(line), None, _) if line > 1 => Some(format!("line {line}")),
+        (_, _, Some(byte)) => Some(format!("byte {byte}")),
+        (Some(line), _, _) => Some(format!("line {line}")),
+        _ => None,
+    };
+    match (position, loc.app_id.as_ref()) {
+        (Some(p), Some(app)) => format!("{p}, app {app}"),
+        (Some(p), None) => p,
+        (None, Some(app)) => format!("app {app}"),
+        (None, None) => String::new(),
+    }
+}
+
 pub fn format_summary(summary: &ValidationSummary) -> String {
     let mut out = String::new();
     out.push_str("\nSummary by rule:\n");
@@ -83,5 +102,48 @@ pub fn format_summary(summary: &ValidationSummary) -> String {
             summary.suppressed_fit006
         ));
     }
+    if summary.collapsed_overlap_cluster > 0 {
+        out.push_str(&format!(
+            "  (collapsed {} FIT003/FIT004 findings into the FIT002/FIT004 primary on the same app)\n",
+            summary.collapsed_overlap_cluster
+        ));
+    }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_location;
+    use fitment_core::finding::Location;
+
+    fn loc(line: Option<u32>, col: Option<u32>, byte: Option<u64>) -> Location {
+        Location {
+            file: "f.xml".into(),
+            line,
+            column: col,
+            app_id: Some("42".into()),
+            byte_offset: byte,
+        }
+    }
+
+    #[test]
+    fn single_line_files_prefer_byte_offset() {
+        assert_eq!(
+            format_location(&loc(Some(1), Some(850_000), Some(2_500_000))),
+            "byte 2500000, app 42"
+        );
+    }
+
+    #[test]
+    fn multi_line_files_use_line_column() {
+        assert_eq!(
+            format_location(&loc(Some(42), Some(7), Some(1234))),
+            "line 42:7, app 42"
+        );
+    }
+
+    #[test]
+    fn falls_back_to_app_only_when_no_position() {
+        assert_eq!(format_location(&loc(None, None, None)), "app 42");
+    }
 }

@@ -1,9 +1,19 @@
+# NOTE: Release automation is temporarily disabled alongside CI (see
+# `.github/workflows/ci.yml`). The job graph below is preserved so we can
+# restore the tag-driven release pipeline by replacing the `on:` block with:
+#
+#     on:
+#       push:
+#         tags:
+#           - "v*"
+#
+# Until then, cut releases locally with `cargo dist build` (CLI) and
+# `npm run tauri build` (desktop) from the relevant crates.
+
 name: Release
 
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: write

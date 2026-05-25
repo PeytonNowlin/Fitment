@@ -1,9 +1,23 @@
+# NOTE: CI is temporarily disabled.
+#
+# GitHub Actions billing is currently blocking every run on this account, so
+# leaving push/pull_request triggers in place creates noisy red checks on every
+# commit. The full job graph below is preserved so we can restore CI by
+# replacing the `on:` block with:
+#
+#     on:
+#       push:
+#         branches: [main, master]
+#       pull_request:
+#
+# Until then, run `cargo fmt --all -- --check`, `cargo clippy --workspace
+# --exclude fitment-desktop --all-targets -- -D warnings`, and `cargo test
+# --workspace --exclude fitment-desktop` locally before pushing.
+
 name: CI
 
 on:
-  push:
-    branches: [main, master]
-  pull_request:
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always

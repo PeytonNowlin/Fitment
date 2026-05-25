@@ -51,4 +51,6 @@ The desktop UI implements **Fitment rules FIT001–FIT008** only (not ACESinspec
 
 ## CI
 
-GitHub Actions runs a `desktop` job on macOS and Windows: `npm ci`, `npm run build`, and `cargo build --release -p fitment-desktop`. Release tags may attach desktop artifacts when the release workflow includes a Tauri build step.
+GitHub Actions workflows are checked in but temporarily disabled (see [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)). When re-enabled, the `desktop` job runs on macOS and Windows: `npm ci`, `npm run build`, and `cargo build --release -p fitment-desktop`. Release tags will again attach desktop artifacts via the `release.yml` Tauri build step.
+
+Until then, validate locally with `cargo fmt --all -- --check`, `cargo clippy --workspace --exclude fitment-desktop --all-targets -- -D warnings`, and `cargo test --workspace --exclude fitment-desktop` before opening a PR.

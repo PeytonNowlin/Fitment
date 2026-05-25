@@ -100,11 +100,13 @@ fn overlap_apps() -> String {
     <BaseVehicle id="1001"/>
     <PartType id="500"/>
     <Part>OVER-1</Part>
+    <Qualifier id="10"/>
   </App>
   <App action="A" id="2">
     <BaseVehicle id="1001"/>
     <PartType id="500"/>
     <Part>OVER-1</Part>
+    <Qualifier id="20"/>
   </App>
 </ACES>
 "#
@@ -118,12 +120,14 @@ fn cnc_overlap_apps() -> String {
   <App action="A" id="1">
     <BaseVehicle id="1001"/>
     <PartType id="500"/>
+    <Position id="1"/>
     <Part>CNC-1</Part>
     <Qualifier id="10"/>
   </App>
   <App action="A" id="2">
     <BaseVehicle id="1001"/>
     <PartType id="500"/>
+    <Position id="2"/>
     <Part>CNC-1</Part>
     <Qualifier id="10"/>
   </App>

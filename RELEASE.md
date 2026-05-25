@@ -28,8 +28,11 @@ cargo publish -p fitment-cli
 
 ## GitHub release
 
-1. Commit and tag: `git tag v0.1.0 && git push origin v0.1.0`
-2. The `release.yml` workflow builds binaries for Linux, macOS (Intel + ARM), and Windows via `cargo-dist`.
+GitHub Actions is currently disabled (see [`.github/workflows/release.yml`](.github/workflows/release.yml) for the preserved-but-paused workflow). Until it is re-enabled:
+
+1. Tag locally and push: `git tag v0.1.0 && git push origin v0.1.0`.
+2. Build artifacts locally for each target with `cargo dist build --artifacts=local --target=…` and attach them to the GitHub release manually (or invoke the `Release` workflow from the Actions tab via `workflow_dispatch` once billing is restored).
+3. When billing is fixed, restore the tag trigger in `release.yml` to resume automated builds.
 
 ## Post-release
 

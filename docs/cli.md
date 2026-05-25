@@ -48,6 +48,10 @@ Same part on the same base vehicle and part type appears more than once.
 
 Configuration Notes Conflict: overlapping apps with the same qualifier set.
 
+#### Cluster rollup
+
+FIT002 ⊂ FIT004 ⊂ FIT003 by definition: every duplicate is also a CNC overlap and an overlap. Fitment collapses each cluster into the single most specific finding per app id (FIT002 > FIT004 > FIT003) and attaches the suppressed rule ids under `details.also_triggers`. A single `.fitment-ignore` entry — for example `FIT002:app_id=123` — silences the entire cluster for that app. The collapse count appears in `summary.collapsed_overlap_cluster`.
+
 ### FIT005 — vcdb-basevehicle
 
 `BaseVehicleId` must exist in imported VCdb.
@@ -89,6 +93,25 @@ fitment info [--refdb PATH]
 ```
 
 Prints tool version, ACES schema version (4.2), and reference database metadata.
+
+## Location semantics
+
+Every finding carries a `location` object with up to four fields:
+
+| Field | Meaning |
+|-------|---------|
+| `file` | Path of the validated XML file |
+| `line` | 1-based line number, counting `\n` characters in the source |
+| `column` | 1-based offset **within that line** (not within the file) |
+| `byte_offset` | Absolute byte position of the `<App ...>` start tag |
+| `app_id` | `id` attribute of the enclosing `<App>` |
+
+ACES exporters routinely emit the entire document on a single line. In that case
+`line` is always `1`, `column` is the offset into that one line (often in the
+hundreds of thousands), and `byte_offset` is the only locator that lets a text
+editor jump to the issue. The human formatter prints `byte N` instead of
+`line 1` for single-line files; SARIF consumers should prefer
+`region.byteOffset` over `startLine`/`startColumn` for the same reason.
 
 ## Suppressions
 

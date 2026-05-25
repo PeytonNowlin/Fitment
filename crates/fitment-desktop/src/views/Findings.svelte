@@ -76,6 +76,18 @@
   $effect(() => {
     loadPage();
   });
+
+  function locationLabel(loc) {
+    if (loc.byte_offset != null && (loc.line == null || loc.line === 1)) {
+      return `byte ${loc.byte_offset}`;
+    }
+    if (loc.line != null && loc.column != null) {
+      return `L${loc.line}:C${loc.column}`;
+    }
+    if (loc.line != null) return `L${loc.line}`;
+    if (loc.byte_offset != null) return `byte ${loc.byte_offset}`;
+    return "—";
+  }
 </script>
 
 {#if summary}
@@ -135,17 +147,24 @@
             <th>Rule</th>
             <th>Severity</th>
             <th>App</th>
-            <th>Line</th>
+            <th title="Byte offset for single-line ACES exports; L{line}:C{col} for multi-line files."
+              >Location</th
+            >
             <th>Message</th>
           </tr>
         </thead>
         <tbody>
           {#each page.items as f}
             <tr>
-              <td>{f.rule_id}</td>
+              <td>
+                {f.rule_id}
+                {#if f.details?.also_triggers?.length}
+                  <span class="also">+ {f.details.also_triggers.join(", ")}</span>
+                {/if}
+              </td>
               <td>{f.severity}</td>
               <td>{f.location.app_id ?? "—"}</td>
-              <td>{f.location.line ?? "—"}</td>
+              <td class="loc">{locationLabel(f.location)}</td>
               <td class="msg">{f.message}</td>
             </tr>
           {/each}
@@ -191,6 +210,17 @@
     max-width: 28rem;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .also {
+    display: inline-block;
+    margin-left: 0.4rem;
+    font-size: 0.7rem;
+    color: #8b9cb3;
+  }
+  .loc {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.8125rem;
     white-space: nowrap;
   }
   .hint {
