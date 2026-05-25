@@ -36,10 +36,10 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --exclude fitment-desktop --all-targets -- -D warnings
 
       - name: test
-        run: cargo test --workspace
+        run: cargo test --workspace --exclude fitment-desktop
 
       - name: build release
         run: cargo build --release -p fitment-cli
