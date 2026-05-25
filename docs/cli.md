@@ -34,7 +34,7 @@ Exit code `1` when any error-severity finding remains after suppression.
 
 ### FIT001 — xsd-structure
 
-ACES 4.2 structural validation: required elements, `ACESVersion`, `App` action codes.
+Structural validation: required elements, `ACESVersion`, `App` action codes. ACES 4.2 is canonical; 4.0 and 4.1 are accepted with a warning, since Fitment rules were authored against 4.2.
 
 ### FIT002 — duplicate-app
 

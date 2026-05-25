@@ -1,8 +1,8 @@
 use crate::state::{path_buf, AppSettings, AppState, StoredValidation, STORE_PATH};
 use fitment_app::{
-    build_report, diff_files, format_diff, format_report,
-    import_refdb as app_import_refdb, load_suppressions_text, page_findings, refdb_stats,
-    save_suppressions_text, validate, FindingsPage, ImportPaths, ValidateParams,
+    build_report, diff_files, format_diff, format_report, import_refdb as app_import_refdb,
+    load_suppressions_text, page_findings, refdb_stats, save_suppressions_text, validate,
+    FindingsPage, ImportPaths, ValidateParams,
 };
 use fitment_core::ValidationSummary;
 use fitment_report::OutputFormat;
@@ -62,13 +62,19 @@ fn load_settings_from_store(app: &AppHandle) -> AppSettings {
 async fn persist_settings(app: &AppHandle, settings: &AppSettings) -> Result<(), String> {
     use tauri_plugin_store::StoreExt;
     let store = app.store(STORE_PATH).map_err(|e| e.to_string())?;
-    store.set("settings", serde_json::to_value(settings).map_err(|e| e.to_string())?);
+    store.set(
+        "settings",
+        serde_json::to_value(settings).map_err(|e| e.to_string())?,
+    );
     store.save().map_err(|e| e.to_string())?;
     Ok(())
 }
 
 #[tauri::command]
-pub async fn get_settings(app: AppHandle, state: State<'_, AppState>) -> Result<AppSettings, String> {
+pub async fn get_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<AppSettings, String> {
     let stored = load_settings_from_store(&app);
     *state.settings.lock().map_err(|e| e.to_string())? = stored.clone();
     Ok(stored)
@@ -213,9 +219,7 @@ pub fn load_suppressions(path: String) -> Result<String, String> {
 #[tauri::command]
 pub fn save_diff_json(state: State<'_, AppState>, path: String) -> Result<(), String> {
     let guard = state.last_diff_json.lock().map_err(|e| e.to_string())?;
-    let json = guard
-        .as_ref()
-        .ok_or("no diff results to save")?;
+    let json = guard.as_ref().ok_or("no diff results to save")?;
     std::fs::write(&path, json).map_err(|e| e.to_string())?;
     Ok(())
 }

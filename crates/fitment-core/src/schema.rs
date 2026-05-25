@@ -1,12 +1,20 @@
-//! Focused ACES 4.2 structural validator (XSD subset).
+//! Focused ACES structural validator (XSD subset).
 //!
 //! Full XSD validation via libxml2 is intentionally deferred; this module
 //! enforces the constructs Fitment relies on for downstream checks.
+//!
+//! Fitment rules were authored against **ACES 4.2** but the structural
+//! constructs they depend on (BaseVehicle, PartType, Part, Qualifier, App
+//! action codes) are identical in 4.0 and 4.1, so those versions are
+//! accepted with a warning.
 
 use crate::finding::{Finding, Location};
 use crate::model::{AcesDocument, App};
 use crate::rule::RuleId;
 use crate::severity::Severity;
+
+pub const SUPPORTED_ACES_VERSIONS: &[&str] = &["4.0", "4.1", "4.2"];
+pub const CANONICAL_ACES_VERSION: &str = "4.2";
 
 pub fn validate_document(file: &str, doc: &AcesDocument) -> Vec<Finding> {
     let mut findings = Vec::new();
@@ -15,19 +23,37 @@ pub fn validate_document(file: &str, doc: &AcesDocument) -> Vec<Finding> {
         .aces_version
         .as_deref()
         .or(doc.header.aces_version.as_deref());
-    if version != Some("4.2") {
-        findings.push(Finding::new(
-            RuleId::xsd_structure(),
-            Severity::Error,
-            format!("ACES version must be 4.2, got {:?}", version),
-            Location {
-                file: file.to_string(),
-                line: Some(1),
-                column: None,
-                app_id: None,
-                byte_offset: None,
-            },
-        ));
+    let header_loc = Location {
+        file: file.to_string(),
+        line: Some(1),
+        column: None,
+        app_id: None,
+        byte_offset: None,
+    };
+    match version {
+        Some(v) if v == CANONICAL_ACES_VERSION => {}
+        Some(v) if SUPPORTED_ACES_VERSIONS.contains(&v) => {
+            findings.push(Finding::new(
+                RuleId::xsd_structure(),
+                Severity::Warning,
+                format!(
+                    "ACES version {v} is accepted but Fitment rules were authored for {CANONICAL_ACES_VERSION}; \
+                     attribute combinations new in {CANONICAL_ACES_VERSION} may not be present"
+                ),
+                header_loc,
+            ));
+        }
+        other => {
+            findings.push(Finding::new(
+                RuleId::xsd_structure(),
+                Severity::Error,
+                format!(
+                    "ACES version {:?} is not supported; expected one of {:?}",
+                    other, SUPPORTED_ACES_VERSIONS
+                ),
+                header_loc,
+            ));
+        }
     }
 
     for app in &doc.apps {

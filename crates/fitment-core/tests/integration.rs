@@ -75,13 +75,46 @@ fn finds_cnc_overlap() {
 fn finds_wrong_aces_version() {
     let result = run_validation(
         fixture("invalid/wrong_aces_version.xml"),
-        ValidationOptions::default(),
+        ValidationOptions {
+            severity_threshold: Severity::Error,
+            ..Default::default()
+        },
     )
     .unwrap();
     assert!(result
         .findings
         .iter()
-        .any(|f| f.rule_id == RuleId::xsd_structure()));
+        .any(|f| f.rule_id == RuleId::xsd_structure() && f.severity == Severity::Error));
+}
+
+#[test]
+fn accepts_aces_4_1_with_warning() {
+    let tmp = std::env::temp_dir().join("fitment_aces_4_1.xml");
+    std::fs::write(
+        &tmp,
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<ACES version="4.1">
+  <Header><Company>Test</Company></Header>
+  <App action="A" id="1">
+    <BaseVehicle id="1001"/>
+    <PartType id="500"/>
+    <Part>X</Part>
+  </App>
+</ACES>
+"#,
+    )
+    .unwrap();
+    let result = run_validation(&tmp, ValidationOptions::default()).unwrap();
+    assert!(result
+        .findings
+        .iter()
+        .any(|f| f.rule_id == RuleId::xsd_structure()
+            && f.severity == Severity::Warning
+            && f.message.contains("4.1")));
+    assert!(!result
+        .findings
+        .iter()
+        .any(|f| f.rule_id == RuleId::xsd_structure() && f.severity == Severity::Error));
 }
 
 #[test]

@@ -134,7 +134,7 @@ fn cnc_overlap_apps() -> String {
 
 fn wrong_aces_version() -> String {
     r#"<?xml version="1.0" encoding="UTF-8"?>
-<ACES version="4.1">
+<ACES version="5.0">
   <Header><Company>Test</Company></Header>
   <App action="A" id="1">
     <BaseVehicle id="1001"/>

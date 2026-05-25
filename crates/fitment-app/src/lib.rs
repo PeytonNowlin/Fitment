@@ -82,7 +82,11 @@ pub fn validate(params: ValidateParams) -> Result<ValidationResult> {
     )
 }
 
-pub fn build_report(file: &Path, result: ValidationResult, include_summary: bool) -> ValidationReport {
+pub fn build_report(
+    file: &Path,
+    result: ValidationResult,
+    include_summary: bool,
+) -> ValidationReport {
     ValidationReport {
         tool: TOOL_NAME.to_string(),
         version: VERSION.to_string(),
