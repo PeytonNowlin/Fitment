@@ -116,8 +116,14 @@
   {/if}
   {#if loading}
     <p>Loading…</p>
+  {:else if page.total === 0 && !summary}
+    <p class="hint">No validation has run yet. Open <strong>Validate</strong> to start.</p>
   {:else if page.total === 0}
-    <p class="hint">No findings loaded. Run validation first.</p>
+    <p class="hint">
+      No findings at the current severity threshold. Lower it to
+      <code>warning</code> in <strong>Settings</strong> and re-run validation
+      to see version notes and other non-error findings.
+    </p>
   {:else}
     <p class="hint">
       Showing {offset + 1}–{Math.min(offset + limit, page.total)} of {page.total}
