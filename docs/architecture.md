@@ -51,4 +51,4 @@ Checks run in parallel via `rayon` over the check list (not per-app). Parser is 
 
 ## Licensing
 
-Engine is MIT OR Apache-2.0. AutoCare reference data remains user-supplied under AutoCare membership terms.
+Engine is MIT. AutoCare reference data remains user-supplied under AutoCare membership terms.

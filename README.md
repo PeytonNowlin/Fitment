@@ -1,6 +1,6 @@
 # Fitment
 
-Fitment is an open-source validator for **ACES 4.2** catalog exports in the automotive aftermarket. I built it to catch structural and reference-data problems before files reach distributors and PIM systems—without tying validation to a single vendor toolchain.
+Fitment is an open-source validator for **ACES 4.2** catalog exports (with read support for 4.0 and 4.1) in the automotive aftermarket. I built it to catch structural and reference-data problems before files reach distributors and PIM systems—without tying validation to a single vendor toolchain.
 
 The CLI streams large XML files, loads AutoCare reference data into a local DuckDB database, and reports findings in formats that work in terminals and CI (human, JSON, NDJSON, SARIF).
 
@@ -146,7 +146,7 @@ Design notes: [docs/architecture.md](docs/architecture.md).
 
 ## License
 
-Licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT License](LICENSE-MIT) at your option.
+Licensed under the [MIT License](LICENSE).
 
 ## Acknowledgments
 
