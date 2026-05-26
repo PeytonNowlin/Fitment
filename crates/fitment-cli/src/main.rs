@@ -31,6 +31,9 @@ enum Commands {
         suppress: Option<PathBuf>,
         #[arg(long)]
         threads: Option<usize>,
+        /// Skip catalog and refdb checks when any error-severity finding exists
+        #[arg(long)]
+        fail_fast: bool,
         /// Print per-rule counts (and suppressed redundant FIT006) after findings
         #[arg(long)]
         summary: bool,
@@ -81,8 +84,20 @@ fn main() -> Result<ExitCode> {
             severity,
             suppress,
             threads,
+            fail_fast,
             summary,
-        } => cmd_validate(file, refdb, format, severity, suppress, threads, summary),
+        } => cmd_validate(ValidateCommand {
+            params: ValidateParams {
+                file,
+                refdb,
+                severity,
+                suppress,
+                threads,
+                fail_fast,
+            },
+            format,
+            summary,
+        }),
         Commands::Diff { old, new, format } => cmd_diff(old, new, format),
         Commands::ImportVcdb { dir, to } => cmd_import(to, Some(dir), None, None),
         Commands::ImportPcdb { dir, to } => cmd_import(to, None, Some(dir), None),
@@ -91,27 +106,24 @@ fn main() -> Result<ExitCode> {
     }
 }
 
-fn cmd_validate(
-    file: PathBuf,
-    refdb: Option<PathBuf>,
+struct ValidateCommand {
+    params: ValidateParams,
     format: String,
-    severity: String,
-    suppress: Option<PathBuf>,
-    threads: Option<usize>,
     summary: bool,
-) -> Result<ExitCode> {
-    let output_format = OutputFormat::parse(&format)
-        .with_context(|| format!("unknown format '{format}', use human|json|ndjson|sarif"))?;
+}
 
-    let result = validate(ValidateParams {
-        file: file.clone(),
-        refdb,
-        severity,
-        suppress,
-        threads,
+fn cmd_validate(cmd: ValidateCommand) -> Result<ExitCode> {
+    let output_format = OutputFormat::parse(&cmd.format).with_context(|| {
+        format!(
+            "unknown format '{}', use human|json|ndjson|sarif",
+            cmd.format
+        )
     })?;
 
-    let report = build_report(&file, result, summary);
+    let file = cmd.params.file.clone();
+    let result = validate(cmd.params)?;
+
+    let report = build_report(&file, result, cmd.summary);
     let has_errors = report
         .findings
         .iter()

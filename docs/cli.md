@@ -15,6 +15,7 @@ fitment validate catalog.xml [--refdb PATH] [--format FORMAT] [--severity LEVEL]
 | `--severity` | `warning` | Minimum severity: `error`, `warning`, `info`, `all` |
 | `--suppress` | — | `.fitment-ignore` suppression file |
 | `--threads` | — | Rayon thread pool size |
+| `--fail-fast` | off | Skip catalog and refdb checks when any error-severity finding exists |
 | `--summary` | off | Per-rule finding counts; JSON includes a `summary` object |
 
 Exit code `1` when any error-severity finding remains after suppression.
@@ -34,7 +35,7 @@ Exit code `1` when any error-severity finding remains after suppression.
 
 ### FIT001 — xsd-structure
 
-Structural validation: required elements, `ACESVersion`, `App` action codes. ACES 4.2 is canonical; 4.0 and 4.1 are accepted with a warning, since Fitment rules were authored against 4.2.
+Structural validation: required elements, `ACESVersion`, `App` action codes, footer `RecordCount` sanity, unknown XML elements/attributes, header consistency, and refdb version-date hints when `--refdb` is set. ACES 4.2 is canonical; 4.0 and 4.1 are accepted with a warning, since Fitment rules were authored against 4.2.
 
 ### FIT002 — duplicate-app
 

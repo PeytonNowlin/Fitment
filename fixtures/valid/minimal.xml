@@ -11,4 +11,7 @@
     <Position id="1"/>
     <Part>ABC-123</Part>
   </App>
+  <Footer>
+    <RecordCount>1</RecordCount>
+  </Footer>
 </ACES>

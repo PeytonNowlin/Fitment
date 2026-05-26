@@ -23,6 +23,7 @@ pub struct ValidateParams {
     pub severity: String,
     pub suppress: Option<PathBuf>,
     pub threads: Option<usize>,
+    pub fail_fast: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -78,6 +79,7 @@ pub fn validate(params: ValidateParams) -> Result<ValidationResult> {
             suppressions,
             refdb: refdb_handle,
             threads: params.threads,
+            fail_fast: params.fail_fast,
         },
     )
 }

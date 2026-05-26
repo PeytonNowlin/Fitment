@@ -137,6 +137,7 @@ pub async fn run_validate(
             severity,
             suppress,
             threads,
+            fail_fast: false,
         })
     })
     .await

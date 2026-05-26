@@ -5,7 +5,10 @@ use std::collections::BTreeMap;
 pub struct AcesDocument {
     pub aces_version: Option<String>,
     pub header: Header,
+    pub footer: Footer,
     pub apps: Vec<App>,
+    #[serde(skip)]
+    pub parse_warnings: Vec<ParseWarning>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -18,6 +21,23 @@ pub struct Header {
     pub effective_date: Option<String>,
     pub brand_aaia_id: Option<String>,
     pub aces_version: Option<String>,
+    pub vcdb_version_date: Option<String>,
+    pub pcdb_version_date: Option<String>,
+    pub qdb_version_date: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Footer {
+    pub record_count: Option<u32>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ParseWarning {
+    pub line: u32,
+    pub column: u32,
+    pub byte_offset: u64,
+    pub message: String,
+    pub app_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

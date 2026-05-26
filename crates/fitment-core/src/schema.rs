@@ -12,6 +12,7 @@ use crate::finding::{Finding, Location};
 use crate::model::{AcesDocument, App};
 use crate::rule::RuleId;
 use crate::severity::Severity;
+use std::collections::BTreeMap;
 
 pub const SUPPORTED_ACES_VERSIONS: &[&str] = &["4.0", "4.1", "4.2"];
 pub const CANONICAL_ACES_VERSION: &str = "4.2";
@@ -23,13 +24,7 @@ pub fn validate_document(file: &str, doc: &AcesDocument) -> Vec<Finding> {
         .aces_version
         .as_deref()
         .or(doc.header.aces_version.as_deref());
-    let header_loc = Location {
-        file: file.to_string(),
-        line: Some(1),
-        column: None,
-        app_id: None,
-        byte_offset: None,
-    };
+    let header_loc = header_location(file);
     match version {
         Some(v) if v == CANONICAL_ACES_VERSION => {}
         Some(v) if SUPPORTED_ACES_VERSIONS.contains(&v) => {
@@ -40,7 +35,7 @@ pub fn validate_document(file: &str, doc: &AcesDocument) -> Vec<Finding> {
                     "ACES version {v} is accepted but Fitment rules were authored for {CANONICAL_ACES_VERSION}; \
                      attribute combinations new in {CANONICAL_ACES_VERSION} may not be present"
                 ),
-                header_loc,
+                header_loc.clone(),
             ));
         }
         other => {
@@ -51,9 +46,68 @@ pub fn validate_document(file: &str, doc: &AcesDocument) -> Vec<Finding> {
                     "ACES version {:?} is not supported; expected one of {:?}",
                     other, SUPPORTED_ACES_VERSIONS
                 ),
+                header_loc.clone(),
+            ));
+        }
+    }
+
+    if let (Some(root), Some(header)) = (&doc.aces_version, &doc.header.aces_version) {
+        if root != header {
+            findings.push(Finding::new(
+                RuleId::xsd_structure(),
+                Severity::Warning,
+                format!(
+                    "<ACES version=\"{root}\"> does not match <Header><ACESVersion>{header}</ACESVersion>"
+                ),
+                header_loc.clone(),
+            ));
+        }
+    }
+
+    if doc.header.company.as_deref().unwrap_or("").is_empty() {
+        findings.push(Finding::new(
+            RuleId::xsd_structure(),
+            Severity::Warning,
+            "Header is missing <Company>".to_string(),
+            header_loc.clone(),
+        ));
+    }
+    if doc.header.transfer_date.as_deref().unwrap_or("").is_empty() {
+        findings.push(Finding::new(
+            RuleId::xsd_structure(),
+            Severity::Warning,
+            "Header is missing <TransferDate>".to_string(),
+            header_loc.clone(),
+        ));
+    }
+
+    if let Some(footer_count) = doc.footer.record_count {
+        let actual = doc.apps.len() as u32;
+        if footer_count != actual {
+            findings.push(Finding::new(
+                RuleId::xsd_structure(),
+                Severity::Warning,
+                format!(
+                    "Footer RecordCount ({footer_count}) does not match parsed App count ({actual})"
+                ),
                 header_loc,
             ));
         }
+    }
+
+    for warning in &doc.parse_warnings {
+        findings.push(Finding::new(
+            RuleId::xsd_structure(),
+            Severity::Warning,
+            warning.message.clone(),
+            Location {
+                file: file.to_string(),
+                line: Some(warning.line),
+                column: Some(warning.column),
+                app_id: warning.app_id.clone(),
+                byte_offset: Some(warning.byte_offset),
+            },
+        ));
     }
 
     for app in &doc.apps {
@@ -61,6 +115,90 @@ pub fn validate_document(file: &str, doc: &AcesDocument) -> Vec<Finding> {
     }
 
     findings
+}
+
+pub fn validate_refdb_versions(
+    file: &str,
+    doc: &AcesDocument,
+    meta: &BTreeMap<String, String>,
+) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    let loc = header_location(file);
+
+    check_refdb_date(
+        &mut findings,
+        &loc,
+        "VcdbVersionDate",
+        doc.header.vcdb_version_date.as_deref(),
+        meta.get("vcdb_imported").map(String::as_str),
+    );
+    check_refdb_date(
+        &mut findings,
+        &loc,
+        "PcdbVersionDate",
+        doc.header.pcdb_version_date.as_deref(),
+        meta.get("pcdb_imported").map(String::as_str),
+    );
+    check_refdb_date(
+        &mut findings,
+        &loc,
+        "QdbVersionDate",
+        doc.header.qdb_version_date.as_deref(),
+        meta.get("qdb_imported").map(String::as_str),
+    );
+
+    findings
+}
+
+fn check_refdb_date(
+    findings: &mut Vec<Finding>,
+    loc: &Location,
+    header_field: &str,
+    header_date: Option<&str>,
+    import_path: Option<&str>,
+) {
+    let Some(header_date) = header_date.filter(|s| !s.is_empty()) else {
+        return;
+    };
+    let Some(import_path) = import_path else {
+        return;
+    };
+    let Some(import_date) = extract_date_from_path(import_path) else {
+        return;
+    };
+    if normalize_date(header_date) != normalize_date(&import_date) {
+        findings.push(Finding::new(
+            RuleId::xsd_structure(),
+            Severity::Warning,
+            format!(
+                "Header {header_field} ({header_date}) does not match imported refdb date ({import_date})"
+            ),
+            loc.clone(),
+        ));
+    }
+}
+
+fn normalize_date(s: &str) -> String {
+    s.chars().filter(|c| c.is_ascii_digit()).collect()
+}
+
+fn extract_date_from_path(path: &str) -> Option<String> {
+    for segment in path.split(|c: char| !c.is_ascii_digit()) {
+        if segment.len() == 8 && segment.chars().all(|c| c.is_ascii_digit()) {
+            return Some(segment.to_string());
+        }
+    }
+    None
+}
+
+fn header_location(file: &str) -> Location {
+    Location {
+        file: file.to_string(),
+        line: Some(1),
+        column: None,
+        app_id: None,
+        byte_offset: None,
+    }
 }
 
 fn validate_app(file: &str, app: &App) -> Vec<Finding> {
@@ -129,5 +267,22 @@ fn app_location(file: &str, app: &App) -> Location {
         column: Some(app.location.column),
         app_id: Some(app.app_id.clone()),
         byte_offset: Some(app.location.byte_offset),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalize_date_strips_separators() {
+        assert_eq!(normalize_date("2026-01-29"), "20260129");
+        assert_eq!(normalize_date("20260129"), "20260129");
+    }
+
+    #[test]
+    fn extract_date_from_autocare_path() {
+        let path = "/data/AutoCare_VCdb_NA_LDMDHDPS_enUS_ASCII_20260129";
+        assert_eq!(extract_date_from_path(path), Some("20260129".into()));
     }
 }

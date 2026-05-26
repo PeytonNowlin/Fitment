@@ -31,6 +31,11 @@ fn generate_fixtures() -> Result<()> {
     fs::write(invalid.join("overlap_apps.xml"), overlap_apps())?;
     fs::write(invalid.join("cnc_overlap_apps.xml"), cnc_overlap_apps())?;
     fs::write(invalid.join("wrong_aces_version.xml"), wrong_aces_version())?;
+    fs::write(invalid.join("bad_record_count.xml"), bad_record_count())?;
+    fs::write(
+        invalid.join("unknown_app_element.xml"),
+        unknown_app_element(),
+    )?;
 
     generate_refdb_mini(&root.join("fixtures/refdb-mini"))?;
 
@@ -55,6 +60,9 @@ fn minimal_valid_aces() -> String {
     <Position id="1"/>
     <Part>ABC-123</Part>
   </App>
+  <Footer>
+    <RecordCount>1</RecordCount>
+  </Footer>
 </ACES>
 "#
     .to_string()
@@ -144,6 +152,48 @@ fn wrong_aces_version() -> String {
     <BaseVehicle id="1001"/>
     <PartType id="500"/>
     <Part>X</Part>
+  </App>
+</ACES>
+"#
+    .to_string()
+}
+
+fn bad_record_count() -> String {
+    r#"<?xml version="1.0" encoding="UTF-8"?>
+<ACES version="4.2">
+  <Header>
+    <Company>Fitment Fixtures</Company>
+    <ACESVersion>4.2</ACESVersion>
+    <TransferDate>2026-05-18</TransferDate>
+  </Header>
+  <App action="A" id="1">
+    <BaseVehicle id="1001"/>
+    <PartType id="500"/>
+    <Position id="1"/>
+    <Part>ABC-123</Part>
+  </App>
+  <Footer>
+    <RecordCount>99</RecordCount>
+  </Footer>
+</ACES>
+"#
+    .to_string()
+}
+
+fn unknown_app_element() -> String {
+    r#"<?xml version="1.0" encoding="UTF-8"?>
+<ACES version="4.2">
+  <Header>
+    <Company>Fitment Fixtures</Company>
+    <ACESVersion>4.2</ACESVersion>
+    <TransferDate>2026-05-18</TransferDate>
+  </Header>
+  <App action="A" id="1">
+    <BaseVehicle id="1001"/>
+    <PartType id="500"/>
+    <Position id="1"/>
+    <Part>ABC-123</Part>
+    <NotARealElement id="1"/>
   </App>
 </ACES>
 "#

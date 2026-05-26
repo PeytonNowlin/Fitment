@@ -22,6 +22,7 @@ pub struct ValidationOptions {
     pub suppressions: Vec<suppress::Suppression>,
     pub refdb: Option<Arc<RefDb>>,
     pub threads: Option<usize>,
+    pub fail_fast: bool,
 }
 
 impl Default for ValidationOptions {
@@ -31,6 +32,7 @@ impl Default for ValidationOptions {
             suppressions: Vec::new(),
             refdb: None,
             threads: None,
+            fail_fast: false,
         }
     }
 }
@@ -61,33 +63,40 @@ pub fn run_validation(
 
     let mut findings = schema::validate_document(&file, &doc);
 
-    let mut checks: Vec<Box<dyn Check>> = vec![
-        Box::new(DuplicateCheck),
-        Box::new(OverlapCheck),
-        Box::new(CncOverlapCheck),
-    ];
-
-    if let Some(db) = options.refdb.clone() {
-        let lookup = Arc::new(db.load_lookup()?);
-        checks.push(Box::new(VcdbBaseVehicleCheck {
-            lookup: lookup.clone(),
-        }));
-        checks.push(Box::new(VcdbAttributesCheck {
-            lookup: lookup.clone(),
-        }));
-        checks.push(Box::new(PcdbPartTypePositionCheck {
-            lookup: lookup.clone(),
-        }));
-        checks.push(Box::new(QdbQualifierCheck { lookup }));
+    if let Some(db) = &options.refdb {
+        let meta = db.meta()?;
+        findings.extend(schema::validate_refdb_versions(&file, &doc, &meta));
     }
 
-    let check_findings: Vec<Vec<Finding>> = checks
-        .par_iter()
-        .map(|check| check.run(&file, apps))
-        .collect();
+    if !(options.fail_fast && findings.iter().any(|f| f.severity == Severity::Error)) {
+        let mut checks: Vec<Box<dyn Check>> = vec![
+            Box::new(DuplicateCheck),
+            Box::new(OverlapCheck),
+            Box::new(CncOverlapCheck),
+        ];
 
-    for batch in check_findings {
-        findings.extend(batch);
+        if let Some(db) = options.refdb.clone() {
+            let lookup = Arc::new(db.load_lookup()?);
+            checks.push(Box::new(VcdbBaseVehicleCheck {
+                lookup: lookup.clone(),
+            }));
+            checks.push(Box::new(VcdbAttributesCheck {
+                lookup: lookup.clone(),
+            }));
+            checks.push(Box::new(PcdbPartTypePositionCheck {
+                lookup: lookup.clone(),
+            }));
+            checks.push(Box::new(QdbQualifierCheck { lookup }));
+        }
+
+        let check_findings: Vec<Vec<Finding>> = checks
+            .par_iter()
+            .map(|check| check.run(&file, apps))
+            .collect();
+
+        for batch in check_findings {
+            findings.extend(batch);
+        }
     }
 
     let suppressed_fit006 = suppress_redundant_fit006(&mut findings);

@@ -1,4 +1,4 @@
-use crate::model::{AcesDocument, App, AppLocation, Header, NoteRef, QualifierRef};
+use crate::model::{AcesDocument, App, AppLocation, Header, NoteRef, ParseWarning, QualifierRef};
 use anyhow::{Context, Result};
 use quick_xml::events::Event;
 use quick_xml::Reader;
@@ -19,6 +19,7 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<AcesDocument> {
     let mut buf = Vec::new();
     let mut in_header = false;
     let mut in_app = false;
+    let mut in_footer = false;
     let mut current_app: Option<App> = None;
     let mut current_element = String::new();
     let mut line: u32 = 1;
@@ -37,18 +38,27 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<AcesDocument> {
             Event::Start(e) => {
                 let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
                 current_element = name.clone();
+                let offset = reader.buffer_position();
                 match name.as_str() {
                     "ACES" => {
                         if let Some(v) = attr_value(&e, b"version") {
                             doc.aces_version = Some(v);
                         }
                     }
-                    "Header" => in_header = true,
-                    "App" => {
+                    "Header" if !in_app && !in_footer => in_header = true,
+                    "Footer" if !in_header && !in_app => in_footer = true,
+                    "App" if !in_app => {
                         in_app = true;
                         let app_id = attr_value(&e, b"id").unwrap_or_default();
                         let action = attr_value(&e, b"action");
-                        let offset = reader.buffer_position();
+                        warn_unknown_app_attributes(
+                            &mut doc.parse_warnings,
+                            &e,
+                            &app_id,
+                            line,
+                            column,
+                            offset,
+                        );
                         current_app = Some(App {
                             app_id,
                             action,
@@ -99,14 +109,55 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<AcesDocument> {
                             }
                         }
                     }
-                    _ if in_header => {
-                        set_header_field(&mut doc.header, &name, None);
+                    tag if in_app && !is_known_app_element(tag) => {
+                        push_warning(
+                            &mut doc.parse_warnings,
+                            line,
+                            column,
+                            offset,
+                            format!("Unexpected element <{tag}> under <App>"),
+                            current_app.as_ref().map(|a| a.app_id.clone()),
+                        );
+                    }
+                    tag if in_header => {
+                        if !is_known_header_element(tag) {
+                            push_warning(
+                                &mut doc.parse_warnings,
+                                line,
+                                column,
+                                offset,
+                                format!("Unexpected element <{tag}> under <Header>"),
+                                None,
+                            );
+                        }
+                        set_header_field(&mut doc.header, tag, None);
+                    }
+                    tag if in_footer && tag != "RecordCount" => {
+                        push_warning(
+                            &mut doc.parse_warnings,
+                            line,
+                            column,
+                            offset,
+                            format!("Unexpected element <{tag}> under <Footer>"),
+                            None,
+                        );
+                    }
+                    tag if !in_header && !in_app && !in_footer => {
+                        push_warning(
+                            &mut doc.parse_warnings,
+                            line,
+                            column,
+                            offset,
+                            format!("Unexpected top-level element <{tag}> under <ACES>"),
+                            None,
+                        );
                     }
                     _ => {}
                 }
             }
             Event::Empty(e) => {
                 let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
+                let offset = reader.buffer_position();
                 if in_app {
                     if let Some(app) = current_app.as_mut() {
                         match name.as_str() {
@@ -135,18 +186,57 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<AcesDocument> {
                                         tag if is_vehicle_attr(tag) => {
                                             set_vehicle_attr(app, tag, id)
                                         }
-                                        _ => {}
+                                        _ if is_known_app_element(&name) => {}
+                                        _ => push_warning(
+                                            &mut doc.parse_warnings,
+                                            line,
+                                            column,
+                                            offset,
+                                            format!("Unexpected element <{name}> under <App>"),
+                                            Some(app.app_id.clone()),
+                                        ),
                                     }
+                                } else if !is_known_app_element(&name) {
+                                    push_warning(
+                                        &mut doc.parse_warnings,
+                                        line,
+                                        column,
+                                        offset,
+                                        format!("Unexpected element <{name}> under <App>"),
+                                        Some(app.app_id.clone()),
+                                    );
                                 }
                             }
                         }
                     }
+                } else if in_header && !is_known_header_element(&name) {
+                    push_warning(
+                        &mut doc.parse_warnings,
+                        line,
+                        column,
+                        offset,
+                        format!("Unexpected element <{name}> under <Header>"),
+                        None,
+                    );
                 }
             }
             Event::Text(t) => {
                 let text = t.unescape().unwrap_or_default().into_owned();
                 if in_header {
                     set_header_field(&mut doc.header, &current_element, Some(text));
+                } else if in_footer && current_element == "RecordCount" {
+                    if let Ok(count) = text.trim().parse::<u32>() {
+                        doc.footer.record_count = Some(count);
+                    } else {
+                        push_warning(
+                            &mut doc.parse_warnings,
+                            line,
+                            column,
+                            reader.buffer_position(),
+                            format!("Footer RecordCount is not a valid integer: '{text}'"),
+                            None,
+                        );
+                    }
                 } else if in_app {
                     if let Some(app) = current_app.as_mut() {
                         match current_element.as_str() {
@@ -172,6 +262,7 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<AcesDocument> {
                 let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
                 match name.as_str() {
                     "Header" => in_header = false,
+                    "Footer" => in_footer = false,
                     "App" => {
                         in_app = false;
                         if let Some(app) = current_app.take() {
@@ -190,6 +281,89 @@ pub fn parse_bytes(bytes: &[u8]) -> Result<AcesDocument> {
     }
 
     Ok(doc)
+}
+
+fn push_warning(
+    warnings: &mut Vec<ParseWarning>,
+    line: u32,
+    column: u32,
+    byte_offset: u64,
+    message: String,
+    app_id: Option<String>,
+) {
+    warnings.push(ParseWarning {
+        line,
+        column,
+        byte_offset,
+        message,
+        app_id,
+    });
+}
+
+fn warn_unknown_app_attributes(
+    warnings: &mut Vec<ParseWarning>,
+    e: &quick_xml::events::BytesStart<'_>,
+    app_id: &str,
+    line: u32,
+    column: u32,
+    byte_offset: u64,
+) {
+    for attr in e.attributes().flatten() {
+        let key = String::from_utf8_lossy(attr.key.as_ref());
+        if key != "id" && key != "action" {
+            push_warning(
+                warnings,
+                line,
+                column,
+                byte_offset,
+                format!("Unexpected attribute '{key}' on <App>"),
+                Some(app_id.to_string()),
+            );
+        }
+    }
+}
+
+fn is_known_app_element(tag: &str) -> bool {
+    matches!(
+        tag,
+        "BaseVehicle"
+            | "PartType"
+            | "Position"
+            | "Part"
+            | "BrandLabel"
+            | "BrandAAIAID"
+            | "Qualifier"
+            | "Note"
+            | "MfrLabel"
+            | "Quantity"
+            | "Asset"
+            | "Type"
+            | "PartTerminology"
+            | "DisplayOrder"
+            | "MetaData"
+    ) || is_vehicle_attr(tag)
+}
+
+fn is_known_header_element(tag: &str) -> bool {
+    matches!(
+        tag,
+        "Company"
+            | "SenderName"
+            | "SenderPhone"
+            | "TransferDate"
+            | "DocumentTitle"
+            | "EffectiveDate"
+            | "BrandAAIAID"
+            | "ACESVersion"
+            | "VcdbVersionDate"
+            | "PcdbVersionDate"
+            | "QdbVersionDate"
+            | "ApprovedFor"
+            | "Subscription"
+            | "BlankProgram"
+            | "MapperVersion"
+            | "MapperCompany"
+    )
 }
 
 fn attr_value(e: &quick_xml::events::BytesStart<'_>, key: &[u8]) -> Option<String> {
@@ -284,6 +458,9 @@ fn set_header_field(header: &mut Header, element: &str, text: Option<String>) {
         "EffectiveDate" => header.effective_date = text,
         "BrandAAIAID" => header.brand_aaia_id = text,
         "ACESVersion" => header.aces_version = text,
+        "VcdbVersionDate" => header.vcdb_version_date = text,
+        "PcdbVersionDate" => header.pcdb_version_date = text,
+        "QdbVersionDate" => header.qdb_version_date = text,
         _ => {}
     }
 }

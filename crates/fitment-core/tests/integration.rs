@@ -17,6 +17,7 @@ fn parses_minimal_valid() {
     let doc = parser::parse_file(fixture("valid/minimal.xml")).unwrap();
     assert_eq!(doc.apps.len(), 1);
     assert_eq!(doc.header.aces_version.as_deref(), Some("4.2"));
+    assert_eq!(doc.footer.record_count, Some(1));
 }
 
 #[test]
@@ -145,4 +146,52 @@ fn refdb_basevehicle_check() {
         "FIT006 is redundant when FIT005 fires on the same app"
     );
     assert_eq!(result.summary.suppressed_fit006, 1);
+}
+
+#[test]
+fn warns_on_record_count_mismatch() {
+    let result = run_validation(
+        fixture("invalid/bad_record_count.xml"),
+        ValidationOptions::default(),
+    )
+    .unwrap();
+    assert!(result.findings.iter().any(|f| {
+        f.rule_id == RuleId::xsd_structure()
+            && f.severity == Severity::Warning
+            && f.message.contains("RecordCount")
+    }));
+}
+
+#[test]
+fn warns_on_unknown_app_element() {
+    let result = run_validation(
+        fixture("invalid/unknown_app_element.xml"),
+        ValidationOptions::default(),
+    )
+    .unwrap();
+    assert!(result.findings.iter().any(|f| {
+        f.rule_id == RuleId::xsd_structure()
+            && f.severity == Severity::Warning
+            && f.message.contains("NotARealElement")
+    }));
+}
+
+#[test]
+fn fail_fast_skips_duplicate_check() {
+    let result = run_validation(
+        fixture("invalid/missing_basevehicle.xml"),
+        ValidationOptions {
+            fail_fast: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(result
+        .findings
+        .iter()
+        .any(|f| f.rule_id == RuleId::xsd_structure() && f.severity == Severity::Error));
+    assert!(!result
+        .findings
+        .iter()
+        .any(|f| f.rule_id == RuleId::duplicate_app()));
 }
