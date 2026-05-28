@@ -4,7 +4,7 @@ Fitment is an open-source validator for **ACES 4.2** catalog exports (with read 
 
 The CLI streams large XML files, loads AutoCare reference data into a local DuckDB database, and reports findings in formats that work in terminals and CI (human, JSON, NDJSON, SARIF).
 
-**Status:** v0.1 — ACES 4.2 only. This is a focused subset validator, not a full replacement for commercial tools such as ACES Inspector.
+**Status:** v0.1 — ACES 4.2 only. This is a focused subset validator, not a full replacement for commercial tools yet.
 
 ## Why Fitment
 
