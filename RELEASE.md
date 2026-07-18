@@ -9,9 +9,7 @@
 ## Pre-release checks
 
 ```bash
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo run -p xtask -- check
 cargo build --release -p fitment-cli
 ```
 

@@ -8,21 +8,34 @@
 - `crates/fitment-cli` — `fitment` binary
 - `crates/fitment-app` — shared orchestration for CLI and desktop
 - `crates/fitment-desktop` — Tauri 2 + Svelte desktop UI (`src-tauri/` Rust crate)
-- `xtask` — fixture generation
+- `xtask` — fixture generation and local quality gate
 - `fixtures/` — synthetic test ACES XML and mini refdb ASCII
 - `schemas/` — vendored ACES 4.2 XSD (reference only for v0.1 subset validator)
 
-## Commands
+## Local quality gate (required before push)
+
+GitHub Actions is intentionally **not** the primary CI (cost). Run the local suite instead:
+
+```bash
+cargo run -p xtask -- check
+```
+
+That runs:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --exclude fitment-desktop --all-targets -- -D warnings
+cargo test --workspace --exclude fitment-desktop
+```
+
+Other useful commands:
 
 ```bash
 cargo build --workspace
-cargo test --workspace --exclude fitment-desktop
-cargo fmt --all
-cargo clippy --workspace --exclude fitment-desktop -- -D warnings
 cargo run -p xtask -- generate-fixtures
 ```
 
-GitHub Actions is temporarily disabled (see `.github/workflows/ci.yml` and `release.yml` — both kept on `workflow_dispatch` only). Run the commands above locally before pushing; restore the `on: push / pull_request / tags` triggers when billing is fixed.
+Workflows under `.github/workflows/` remain on `workflow_dispatch` only (optional manual runs). Do not rely on them for day-to-day validation.
 
 ## Rules
 

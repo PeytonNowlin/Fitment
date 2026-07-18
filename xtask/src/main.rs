@@ -1,14 +1,80 @@
 //! Build automation for Fitment.
 
-use anyhow::Result;
+use anyhow::{bail, Context, Result};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitStatus};
 
 fn main() -> Result<()> {
     let cmd = std::env::args().nth(1).unwrap_or_default();
     match cmd.as_str() {
         "generate-fixtures" => generate_fixtures(),
-        other => anyhow::bail!("unknown xtask command '{other}', try: generate-fixtures"),
+        "check" => check(),
+        other => anyhow::bail!("unknown xtask command '{other}', try: generate-fixtures | check"),
+    }
+}
+
+/// Local quality gate (preferred over GitHub Actions CI).
+///
+/// Runs:
+/// - `cargo fmt --all -- --check`
+/// - `cargo clippy --workspace --exclude fitment-desktop --all-targets -- -D warnings`
+/// - `cargo test --workspace --exclude fitment-desktop`
+fn check() -> Result<()> {
+    let root = workspace_root();
+    eprintln!("xtask check: workspace {}", root.display());
+
+    run_cargo(
+        &root,
+        &["fmt", "--all", "--", "--check"],
+        "cargo fmt --all -- --check",
+    )?;
+    run_cargo(
+        &root,
+        &[
+            "clippy",
+            "--workspace",
+            "--exclude",
+            "fitment-desktop",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
+        "cargo clippy --workspace --exclude fitment-desktop --all-targets -- -D warnings",
+    )?;
+    run_cargo(
+        &root,
+        &["test", "--workspace", "--exclude", "fitment-desktop"],
+        "cargo test --workspace --exclude fitment-desktop",
+    )?;
+
+    eprintln!("xtask check: all green");
+    Ok(())
+}
+
+fn workspace_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .canonicalize()
+        .unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."))
+}
+
+fn run_cargo(root: &Path, args: &[&str], label: &str) -> Result<()> {
+    eprintln!("xtask check: {label}");
+    let status = Command::new("cargo")
+        .args(args)
+        .current_dir(root)
+        .status()
+        .with_context(|| format!("failed to spawn: cargo {}", args.join(" ")))?;
+    ensure_success(status, label)
+}
+
+fn ensure_success(status: ExitStatus, label: &str) -> Result<()> {
+    if status.success() {
+        Ok(())
+    } else {
+        bail!("{label} failed with {status}");
     }
 }
 

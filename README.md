@@ -122,10 +122,23 @@ docs/                 — CLI, refdb, SARIF, architecture
 
 ## Development
 
+Quality is gated **locally** (not via GitHub Actions CI, to avoid cloud cost):
+
 ```bash
-cargo test --workspace
-cargo fmt --all
-cargo clippy --workspace -- -D warnings
+cargo run -p xtask -- check
+```
+
+That is equivalent to:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --exclude fitment-desktop --all-targets -- -D warnings
+cargo test --workspace --exclude fitment-desktop
+```
+
+Other helpers:
+
+```bash
 cargo run -p xtask -- generate-fixtures
 ```
 
