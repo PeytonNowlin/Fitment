@@ -1,145 +1,176 @@
 <script>
-  import { invoke } from "@tauri-apps/api/core";
+  import { onMount } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
+  import { Check, FilePenLine, FolderOpen, X } from "@lucide/svelte";
+  let { settings, onsave, onignore, dirty = $bindable(false), busy = $bindable(false) } = $props();
 
-  let { settings, onsave } = $props();
-
-  let draft = $state(null);
-  let stats = $state(null);
-
-  $effect(() => {
-    draft = {
-      refdb_path: settings.refdb_path,
-      severity: settings.severity,
-      threads: settings.threads,
-      suppress_path: settings.suppress_path ?? "",
-      last_aces_file: settings.last_aces_file,
-    };
-  });
+  let severity = $state("all");
+  let threads = $state("");
+  let path = $state("");
+  let message = $state("");
   let error = $state("");
-  let loading = $state(false);
 
-  async function refreshStats() {
-    loading = true;
+  onMount(() => {
+    severity = settings.severity === "error" ? "error" : "all";
+    threads = settings.threads?.toString() || "";
+    path = settings.suppress_path || "";
+  });
+
+  function changed() {
+    dirty = true;
+    error = "";
+    message = "";
+  }
+
+  async function choose() {
+    try {
+      const file = await open({ multiple: false });
+      if (file) {
+        changed();
+        path = file;
+      }
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    busy = true;
+    message = "";
     error = "";
     try {
-      stats = await invoke("refdb_status", { path: draft.refdb_path });
+      await onsave({
+        ...settings,
+        severity,
+        threads: threads ? Number(threads) : null,
+        suppress_path: path || null,
+      });
+      dirty = false;
+      message = "Settings saved. Changes apply to the next check.";
     } catch (e) {
-      stats = null;
       error = String(e);
     } finally {
-      loading = false;
+      busy = false;
     }
-  }
-
-  async function pickRefdb() {
-    const path = await open({
-      multiple: false,
-      filters: [{ name: "DuckDB", extensions: ["duckdb"] }],
-    });
-    if (path) {
-      draft.refdb_path = path;
-    }
-  }
-
-  async function pickSuppress() {
-    const path = await open({
-      multiple: false,
-      filters: [{ name: "Ignore file", extensions: ["fitment-ignore", "txt", ""] }],
-    });
-    if (path) {
-      draft.suppress_path = path;
-    }
-  }
-
-  function save() {
-    onsave(draft);
   }
 </script>
 
-{#if draft}
-<section class="panel">
-  <h2>Reference database</h2>
-  <label>
-    <span>Refdb path</span>
-    <div class="row">
-      <input bind:value={draft.refdb_path} />
-      <button type="button" onclick={pickRefdb}>Browse…</button>
-    </div>
-  </label>
-  <label>
-    <span>Default severity</span>
-    <select bind:value={draft.severity}>
-      <option value="error">error</option>
-      <option value="warning">warning</option>
-      <option value="info">info</option>
-      <option value="all">all</option>
-    </select>
-  </label>
-  <label>
-    <span>Threads (optional)</span>
-    <input
-      type="number"
-      min="1"
-      placeholder="auto"
-      value={draft.threads ?? ""}
-      oninput={(e) => {
-        const v = e.currentTarget.value;
-        draft.threads = v ? parseInt(v, 10) : null;
-      }}
-    />
-  </label>
-  <label>
-    <span>Suppressions file (.fitment-ignore)</span>
-    <div class="row">
-      <input
-        bind:value={draft.suppress_path}
-        placeholder="optional"
-      />
-      <button type="button" onclick={pickSuppress}>Browse…</button>
-    </div>
-  </label>
-  <div class="row">
-    <button class="primary" onclick={save}>Save settings</button>
-    <button type="button" onclick={refreshStats} disabled={loading}>
-      {loading ? "Loading…" : "Refresh refdb status"}
-    </button>
+<section class="workspace">
+  <div class="page-title">
+    <h1>Settings</h1>
+    <p>These preferences apply to your own files on this device.</p>
   </div>
-  {#if error}
-    <p class="error">{error}</p>
-  {/if}
-</section>
-{/if}
 
-{#if stats}
-  <section class="panel">
-    <h2>Refdb status</h2>
-    <table>
-      <tbody>
-        {#each Object.entries(stats.meta) as [k, v]}
-          <tr><th>{k}</th><td>{v}</td></tr>
-        {/each}
-        {#if stats.base_vehicles != null}
-          <tr><th>base_vehicle rows</th><td>{stats.base_vehicles}</td></tr>
-        {/if}
-        {#if stats.part_types != null}
-          <tr><th>part_type rows</th><td>{stats.part_types}</td></tr>
-        {/if}
-        {#if stats.qualifiers != null}
-          <tr><th>qualifier rows</th><td>{stats.qualifiers}</td></tr>
-        {/if}
-      </tbody>
-    </table>
-    <p class="hint">
-      Match <code>VcdbVersionDate</code> in your ACES header to the refdb drop you imported.
-    </p>
-  </section>
-{/if}
+  <form class="panel" onsubmit={save}>
+    <div class="field between wrap">
+      <div class="grow">
+        <label for="filter">Show first</label>
+        <p>Only changes the list. Totals and exports include all levels.</p>
+      </div>
+      <select id="filter" bind:value={severity} onchange={changed}>
+        <option value="all">All issues</option>
+        <option value="error">Errors only</option>
+      </select>
+    </div>
+    <div class="field">
+      <div class="between wrap">
+        <div class="grow">
+          <h2>Exclusions</h2>
+          <p>Skip reviewed issues using a local rules file.</p>
+        </div>
+        <div class="row">
+          <button type="button" onclick={onignore}><FilePenLine size={15} />Edit exclusions</button>
+          <button type="button" onclick={choose}><FolderOpen size={15} />Choose file</button>
+        </div>
+      </div>
+      {#if path}
+        <div class="notice between">
+          <span class="ellipsis" title={path}>{path}</span>
+          <button
+            type="button"
+            class="icon"
+            aria-label="Disable exclusions"
+            onclick={() => {
+              path = "";
+              changed();
+            }}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      {/if}
+    </div>
+    <div class="field between wrap">
+      <div class="grow">
+        <label for="threads">Enhanced check workers</label>
+        <p>Leave this blank to let Fitment choose how many CPU threads to use.</p>
+      </div>
+      <input
+        type="number"
+        id="threads"
+        min="1"
+        max="256"
+        step="1"
+        placeholder="Automatic"
+        value={threads}
+        oninput={(event) => {
+          threads = event.currentTarget.value;
+          changed();
+        }}
+      />
+    </div>
+    {#if error}<p class="notice danger" role="alert">{error}</p>{/if}
+    <div class="between wrap actions">
+      <p class="good" role="status">{message}</p>
+      <button class="primary" type="submit" disabled={busy || !dirty}>
+        <Check size={16} />Save settings
+      </button>
+    </div>
+  </form>
+  <p class="caption">
+    Use Reference data to connect, replace or disconnect your local VCdb, PCdb and Qdb set.
+  </p>
+</section>
 
 <style>
-  .hint {
-    margin-top: 0.75rem;
-    font-size: 0.8125rem;
-    color: #8b9cb3;
+  .field {
+    padding-block: 21px;
+    border-bottom: 1px solid var(--border);
+    gap: 22px;
+  }
+  .field:first-child {
+    padding-top: 2px;
+  }
+  label,
+  h2 {
+    display: block;
+    font-size: 15px;
+    font-weight: 640;
+    letter-spacing: -0.015em;
+  }
+  .field p,
+  .actions p {
+    font-size: 13px;
+    margin-top: 4px;
+  }
+  input[type="number"],
+  select {
+    width: 185px;
+  }
+  .notice {
+    margin-bottom: 0;
+    padding: 5px 10px 5px 14px;
+  }
+  .notice button {
+    margin: 0;
+  }
+  .actions {
+    margin-top: 20px;
+  }
+  .caption {
+    margin-top: 17px;
+    text-align: center;
+    font-size: 12px;
   }
 </style>

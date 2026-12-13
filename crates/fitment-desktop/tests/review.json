@@ -1,0 +1,163 @@
+{
+  "corrected": {
+    "page": {
+      "groups": [],
+      "items": [],
+      "limit": 25,
+      "matched": 0,
+      "offset": 0,
+      "selected": null,
+      "total": 0
+    },
+    "resolved": {
+      "groups": [
+        {
+          "count": 1,
+          "severity": "error",
+          "title": "Missing vehicle"
+        }
+      ],
+      "items": [
+        {
+          "app_id": "17",
+          "column": 3,
+          "detail": "",
+          "guide": {
+            "action": "Select the intended vehicle in your catalog system, then export the file again.",
+            "owner": "Catalog editor",
+            "reason": "This application doesn’t say which vehicle the part fits.",
+            "title": "Missing vehicle"
+          },
+          "index": 0,
+          "line": 23,
+          "message": "App requires BaseVehicle",
+          "part": "BP-205",
+          "related_app": null,
+          "related_line": null,
+          "rule_id": "FIT001",
+          "severity": "error",
+          "share": "Missing vehicle\nPart BP-205 · Application 17 · Line 23\nThis application doesn’t say which vehicle the part fits.\nSelect the intended vehicle in your catalog system, then export the file again.\nBasic check · Structure, duplicates and overlaps checked. Vehicle, part and qualifier IDs were not checked.",
+          "status": "resolved"
+        }
+      ],
+      "limit": 25,
+      "matched": 1,
+      "offset": 0,
+      "selected": "Missing vehicle",
+      "total": 1
+    },
+    "snippet": null,
+    "summary": {
+      "app_count": 2,
+      "comparison": {
+        "caution": null,
+        "file": "brake-pads.xml",
+        "new": 0,
+        "reliable": true,
+        "remaining": 0,
+        "resolved": 1
+      },
+      "coverage": {
+        "checked": [
+          "FIT001",
+          "FIT002",
+          "FIT003",
+          "FIT004"
+        ],
+        "filtered": 0,
+        "input_version": "4.2",
+        "mode": "basic",
+        "rules_version": "4.2",
+        "skipped": [
+          "FIT005",
+          "FIT006",
+          "FIT007",
+          "FIT008"
+        ],
+        "stopped_early": false,
+        "suppressed": 0
+      },
+      "errors": 0,
+      "file": "brake-pads-corrected.xml",
+      "info": 0,
+      "warnings": 0
+    }
+  },
+  "original": {
+    "page": {
+      "groups": [
+        {
+          "count": 1,
+          "severity": "error",
+          "title": "Missing vehicle"
+        }
+      ],
+      "items": [
+        {
+          "app_id": "17",
+          "column": 3,
+          "detail": "",
+          "guide": {
+            "action": "Select the intended vehicle in your catalog system, then export the file again.",
+            "owner": "Catalog editor",
+            "reason": "This application doesn’t say which vehicle the part fits.",
+            "title": "Missing vehicle"
+          },
+          "index": 0,
+          "line": 23,
+          "message": "App requires BaseVehicle",
+          "part": "BP-205",
+          "related_app": null,
+          "related_line": null,
+          "rule_id": "FIT001",
+          "severity": "error",
+          "share": "Missing vehicle\nPart BP-205 · Application 17 · Line 23\nThis application doesn’t say which vehicle the part fits.\nSelect the intended vehicle in your catalog system, then export the file again.\nBasic check · Structure, duplicates and overlaps checked. Vehicle, part and qualifier IDs were not checked.",
+          "status": "current"
+        }
+      ],
+      "limit": 25,
+      "matched": 1,
+      "offset": 0,
+      "selected": "Missing vehicle",
+      "total": 1
+    },
+    "resolved": {
+      "groups": [],
+      "items": [],
+      "limit": 25,
+      "matched": 0,
+      "offset": 0,
+      "selected": null,
+      "total": 0
+    },
+    "snippet": "<App action=\"A\" id=\"17\">\n    <Qty>1</Qty>\n    <PartType id=\"500\"/>\n    <Position id=\"1\"/>\n    <Part BrandAAIAID=\"TEST\">BP-205</Part>\n  </App>",
+    "summary": {
+      "app_count": 2,
+      "comparison": null,
+      "coverage": {
+        "checked": [
+          "FIT001",
+          "FIT002",
+          "FIT003",
+          "FIT004"
+        ],
+        "filtered": 0,
+        "input_version": "4.2",
+        "mode": "basic",
+        "rules_version": "4.2",
+        "skipped": [
+          "FIT005",
+          "FIT006",
+          "FIT007",
+          "FIT008"
+        ],
+        "stopped_early": false,
+        "suppressed": 0
+      },
+      "errors": 1,
+      "file": "brake-pads.xml",
+      "info": 0,
+      "warnings": 0
+    }
+  }
+}

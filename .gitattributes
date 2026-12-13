@@ -1,0 +1,7 @@
+# Source byte offsets and the desktop sample payload must be reproducible on Windows.
+fixtures/**/*.xml text eol=lf
+fixtures/**/*.txt text eol=lf
+*.snap text eol=lf
+*.png binary
+*.ico binary
+*.icns binary

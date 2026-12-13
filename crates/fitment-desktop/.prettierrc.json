@@ -1,0 +1,5 @@
+{
+  "plugins": ["prettier-plugin-svelte"],
+  "printWidth": 105,
+  "overrides": [{ "files": "*.svelte", "options": { "parser": "svelte" } }]
+}

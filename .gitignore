@@ -29,3 +29,7 @@ results.json
 crates/fitment-desktop/node_modules/
 crates/fitment-desktop/dist/
 crates/fitment-desktop/src-tauri/gen/
+
+# Desktop workflow tests
+crates/fitment-desktop/test-results/
+crates/fitment-desktop/playwright-report/

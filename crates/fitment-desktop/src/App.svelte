@@ -1,244 +1,230 @@
 <script>
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import SettingsView from "./views/Settings.svelte";
-  import ImportView from "./views/Import.svelte";
-  import ValidateView from "./views/Validate.svelte";
-  import FindingsView from "./views/Findings.svelte";
-  import DiffView from "./views/Diff.svelte";
-  import SuppressionsView from "./views/Suppressions.svelte";
+  import { getCurrentWebview } from "@tauri-apps/api/webview";
+  import { CircleHelp, Database, FileCheck2, GitCompareArrows, Settings2, X } from "@lucide/svelte";
+  import mark from "./mark.svg";
+  import "./style.css";
+  import Settings from "./views/Settings.svelte";
+  import Import from "./views/Import.svelte";
+  import Validate from "./views/Validate.svelte";
+  import Diff from "./views/Diff.svelte";
+  import Suppressions from "./views/Suppressions.svelte";
 
   const nav = [
-    { id: "settings", label: "Settings" },
-    { id: "import", label: "Reference data" },
-    { id: "validate", label: "Validate" },
-    { id: "findings", label: "Findings" },
-    { id: "diff", label: "Diff" },
-    { id: "suppress", label: "Suppressions" },
+    { id: "check", label: "Check catalog", icon: FileCheck2 },
+    { id: "compare", label: "Compare", icon: GitCompareArrows },
+    { id: "data", label: "Reference data", icon: Database },
   ];
 
-  let page = $state("settings");
+  let page = $state("check");
   let settings = $state(null);
-  let summary = $state(null);
-  let status = $state("");
-  let loadError = $state("");
+  let problem = $state("");
+  let help;
+  let check = $state();
+  let setup = $state();
+  let main;
+  let dragging = $state(false);
+  let busy = $state(false);
+  let setupRequested = $state(false);
+  let dirty = $state(false);
+  let compare = $state();
+  let nextView;
+  let discard;
 
-  async function loadSettings() {
-    settings = await invoke("get_settings");
+  async function go(next) {
+    if (busy) return;
+    if (dirty && page !== next) {
+      nextView = next;
+      discard.showModal();
+      return;
+    }
+    page = next;
+    dragging = false;
+    await tick();
+    main?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
   }
 
-  async function refreshSummary() {
-    summary = await invoke("get_last_summary");
+  async function save(next) {
+    await invoke("save_settings", { settings: next });
+    settings = next;
+  }
+
+  async function connected(next) {
+    settings = next;
+    if (setupRequested && next.refdb_path) {
+      setupRequested = false;
+      await go("check");
+      check?.selectEnhanced();
+    }
+  }
+
+  function drop({ payload }) {
+    if (busy || help?.open || discard?.open) return;
+    dragging = payload.type === "enter" || payload.type === "over";
+    if (payload.type !== "drop") return;
+    if (page === "check") check?.drop(payload.paths);
+    if (page === "data") setup?.drop(payload.paths);
+    if (page === "compare") compare?.drop(payload.paths);
   }
 
   onMount(() => {
-    loadSettings()
-      .then(refreshSummary)
-      .catch((e) => {
-        loadError = String(e);
-        status = "Failed to load settings.";
+    let closed = false;
+    let unlisten;
+    invoke("get_settings")
+      .then((value) => (settings = value))
+      .catch(() => {
+        settings = {
+          refdb_path: "",
+          severity: "warning",
+          threads: null,
+          suppress_path: null,
+          last_aces_file: null,
+        };
+        problem = "Couldn't load preferences. You can still check a catalog in Basic.";
       });
+    getCurrentWebview()
+      .onDragDropEvent(drop)
+      .then((stop) => {
+        if (closed) stop();
+        else unlisten = stop;
+      })
+      .catch(() => (problem = "Drag and drop is unavailable. Use the file picker instead."));
+    return () => {
+      closed = true;
+      unlisten?.();
+    };
   });
-
-  async function onSettingsSaved(next) {
-    settings = next;
-    await invoke("save_settings", { settings: next });
-    status = "Settings saved.";
-  }
-
-  async function onValidated(s) {
-    summary = s;
-    page = "findings";
-    status = "Validation complete.";
-  }
 </script>
 
-<div class="app">
-  <aside class="sidebar">
-    <h1>Fitment</h1>
-    <p class="tagline">ACES 4.2 · FIT001–008</p>
-    <nav>
+<header class="appbar">
+  <div class="bar-content">
+    <div class="brand"><img src={mark} alt="" width="33" height="33" />Fitment</div>
+    <nav aria-label="Workspace">
       {#each nav as item}
         <button
-          class:active={page === item.id}
-          onclick={() => (page = item.id)}
+          class="nav-item"
+          aria-current={page === item.id ? "page" : undefined}
+          disabled={busy && page !== item.id}
+          onclick={() => {
+            setupRequested = false;
+            go(item.id);
+          }}
         >
+          <item.icon size={17} />
           {item.label}
         </button>
       {/each}
     </nav>
-    {#if status}
-      <p class="status">{status}</p>
+    <div class="toolbar">
+      <button class="icon" aria-label="Help" title="Help" onclick={() => help.showModal()}>
+        <CircleHelp size={19} />
+      </button>
+      <button
+        class="icon"
+        disabled={busy}
+        aria-label="Settings"
+        title="Settings"
+        aria-current={page === "settings" || page === "ignore" ? "page" : undefined}
+        onclick={() => go("settings")}
+      >
+        <Settings2 size={19} />
+      </button>
+    </div>
+  </div>
+</header>
+
+<main tabindex="-1" bind:this={main}>
+  {#if problem}
+    <div class="notice warn" role="status">
+      {problem}
+      <button class="icon" aria-label="Dismiss" onclick={() => (problem = "")}><X size={16} /></button>
+    </div>
+  {/if}
+  {#if settings}
+    <div hidden={page !== "check"}>
+      <Validate
+        bind:this={check}
+        {settings}
+        {dragging}
+        bind:busy
+        onsetup={() => {
+          setupRequested = true;
+          go("data");
+        }}
+      />
+    </div>
+    {#if page === "data"}
+      <Import
+        bind:this={setup}
+        {settings}
+        {dragging}
+        bind:busy
+        onconnected={connected}
+        onsave={save}
+        returnToCheck={setupRequested}
+        onbasic={() => {
+          setupRequested = false;
+          go("check");
+          check?.selectBasic();
+        }}
+      />
+    {:else if page === "compare"}
+      <Diff bind:this={compare} bind:busy {dragging} />
+    {:else if page === "settings"}
+      <Settings bind:dirty bind:busy {settings} onsave={save} onignore={() => go("ignore")} />
+    {:else if page === "ignore"}
+      <Suppressions bind:dirty bind:busy {settings} onsave={save} onback={() => go("settings")} />
     {/if}
-  </aside>
+  {:else}
+    <p role="status">Opening Fitment…</p>
+  {/if}
+</main>
 
-  <main>
-    {#if page === "settings" && settings}
-      <SettingsView {settings} onsave={onSettingsSaved} />
-    {:else if page === "import" && settings}
-      <ImportView {settings} />
-    {:else if page === "validate" && settings}
-      <ValidateView {settings} onvalidated={onValidated} />
-    {:else if page === "findings"}
-      <FindingsView {summary} />
-    {:else if page === "diff"}
-      <DiffView />
-    {:else if page === "suppress" && settings}
-      <SuppressionsView {settings} />
-    {:else if loadError}
-      <p class="error">{loadError}</p>
-    {:else}
-      <p>Loading…</p>
-    {/if}
-  </main>
-</div>
+<dialog bind:this={discard} aria-labelledby="discard-title">
+  <h2 id="discard-title">Unsaved changes</h2>
+  <p>Save your changes before leaving, or discard them to continue.</p>
+  <div class="row">
+    <button class="primary" onclick={() => discard.close()}>Keep editing</button>
+    <button
+      onclick={() => {
+        dirty = false;
+        discard.close();
+        go(nextView);
+      }}
+    >
+      Discard changes
+    </button>
+  </div>
+</dialog>
 
-<style>
-  :global(body) {
-    margin: 0;
-    font-family:
-      system-ui,
-      -apple-system,
-      sans-serif;
-    background: #0f1419;
-    color: #e7ecf3;
-  }
-
-  .app {
-    display: flex;
-    min-height: 100vh;
-  }
-
-  .sidebar {
-    width: 200px;
-    padding: 1rem;
-    background: #1a2332;
-    border-right: 1px solid #2a3548;
-  }
-
-  .sidebar h1 {
-    margin: 0 0 0.25rem;
-    font-size: 1.25rem;
-  }
-
-  .tagline {
-    margin: 0 0 1rem;
-    font-size: 0.75rem;
-    color: #8b9cb3;
-  }
-
-  nav {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-
-  nav button {
-    text-align: left;
-    padding: 0.5rem 0.75rem;
-    border: none;
-    border-radius: 6px;
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-  }
-
-  nav button:hover {
-    background: #243044;
-  }
-
-  nav button.active {
-    background: #2d5a8a;
-  }
-
-  .status {
-    margin-top: 1rem;
-    font-size: 0.75rem;
-    color: #6bcf7f;
-  }
-
-  main {
-    flex: 1;
-    padding: 1.25rem 1.5rem;
-    overflow: auto;
-  }
-
-  :global(.panel) {
-    background: #1a2332;
-    border: 1px solid #2a3548;
-    border-radius: 8px;
-    padding: 1rem;
-    margin-bottom: 1rem;
-  }
-
-  :global(.panel h2) {
-    margin: 0 0 0.75rem;
-    font-size: 1rem;
-  }
-
-  :global(label) {
-    display: block;
-    margin-bottom: 0.75rem;
-    font-size: 0.875rem;
-  }
-
-  :global(label span) {
-    display: block;
-    margin-bottom: 0.25rem;
-    color: #8b9cb3;
-  }
-
-  :global(input, select, textarea) {
-    width: 100%;
-    max-width: 32rem;
-    padding: 0.4rem 0.5rem;
-    border: 1px solid #3a4a60;
-    border-radius: 4px;
-    background: #0f1419;
-    color: inherit;
-    box-sizing: border-box;
-  }
-
-  :global(button.primary) {
-    padding: 0.5rem 1rem;
-    border: none;
-    border-radius: 6px;
-    background: #3d7ab8;
-    color: #fff;
-    cursor: pointer;
-  }
-
-  :global(button.primary:disabled) {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  :global(.row) {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-
-  :global(.error) {
-    color: #f08080;
-    font-size: 0.875rem;
-  }
-
-  :global(table) {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.8125rem;
-  }
-
-  :global(th, td) {
-    text-align: left;
-    padding: 0.35rem 0.5rem;
-    border-bottom: 1px solid #2a3548;
-  }
-
-  :global(th) {
-    color: #8b9cb3;
-    font-weight: 500;
-  }
-</style>
+<dialog bind:this={help} aria-labelledby="help-title">
+  <div class="between">
+    <h2 id="help-title">Checking your first catalog</h2>
+    <button class="icon" aria-label="Close help" onclick={() => help.close()}><X size={19} /></button>
+  </div>
+  <p>Fitment checks ACES XML files. An application is one record connecting a part to a vehicle.</p>
+  <ol>
+    <li>
+      <strong>Try a sample</strong> or choose your own XML file. Basic checks the file structure, duplicates
+      and possible overlaps.
+    </li>
+    <li>
+      <strong>Review errors first.</strong> Open an issue to see the affected part and suggested fix. Use Copy
+      issue or export a CSV for your supplier.
+    </li>
+    <li>
+      <strong>Check the corrected file</strong> to see what changed. Your original is always left untouched.
+    </li>
+  </ol>
+  <p>
+    Enhanced adds ID checks with your own VCdb, PCdb and Qdb downloads. Fitment uses a subset of ACES 4.2
+    rules and can read 4.0 and 4.1 with a warning.
+  </p>
+  <p class="muted">
+    To report a problem, open an issue at github.com/PeytonNowlin/Fitment with the rule ID and a
+    synthetic example. Keep customer catalogs and licensed data private.
+  </p>
+  <button class="primary" onclick={() => help.close()}>Got it</button>
+</dialog>
