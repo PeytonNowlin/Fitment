@@ -1,3 +1,5 @@
+pub mod review;
+
 use anyhow::{bail, Context, Result};
 use fitment_core::diff::{diff_apps, DiffResult};
 use fitment_core::finding::Finding;
