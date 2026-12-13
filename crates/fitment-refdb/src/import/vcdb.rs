@@ -16,7 +16,7 @@ pub fn import_vcdb(db: &RefDb, dir: impl AsRef<Path>) -> Result<()> {
         } else {
             conn.execute("DELETE FROM vehicle_to_transmission", [])?;
         }
-        Ok(())
+        crate::equipment::import(conn, dir)
     })
 }
 

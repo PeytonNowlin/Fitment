@@ -49,12 +49,33 @@ impl Check for VcdbAttributesCheck {
             let Some(bv) = app.base_vehicle_id else {
                 continue;
             };
-            let attrs = app.vehicle_attributes();
+            let attrs: std::collections::BTreeMap<_, _> = app
+                .vehicle_fields()
+                .into_iter()
+                .filter(|(_, v)| v.is_some())
+                .collect();
+            if attrs.is_empty() && self.lookup.basevehicle_exists(bv) {
+                continue;
+            }
             if !self.lookup.valid_vehicle_combo(bv, &attrs) {
+                let options = attrs
+                    .iter()
+                    .filter_map(|(key, value)| {
+                        value.map(|id| {
+                            format!("{} {id}", key.trim_end_matches("_id").replace('_', " "))
+                        })
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let message = if options.is_empty() {
+                    format!("Vehicle attribute combination invalid for BaseVehicleId {bv}")
+                } else {
+                    format!("BaseVehicleId {bv} has no matching configuration for {options}")
+                };
                 findings.push(Finding::new(
                     RuleId::vcdb_attributes(),
                     Severity::Error,
-                    format!("Vehicle attribute combination invalid for BaseVehicleId {bv}"),
+                    message,
                     location(file, app),
                 ));
             }

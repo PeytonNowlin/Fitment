@@ -52,7 +52,7 @@ pub fn advice(finding: &Finding) -> Advice {
         RuleId::FIT006 => (
             "Vehicle options don’t match",
             "The selected vehicle and its supported options do not occur together in this VCdb release.",
-            "Verify the release, then check the submodel, region, engine and transmission together.",
+            "Verify the release and check that the listed options apply to the same vehicle configuration.",
             supplier,
         ),
         RuleId::FIT007 if msg.starts_with("Position") => (

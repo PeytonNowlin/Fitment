@@ -51,6 +51,8 @@ The corrected sample exits with status 0. A clean Basic check still leaves vehic
 
 Basic never opens a reference database. Enhanced requires your own authorized **VCdb**, **PCdb** and **Qdb** data. Drop the three ASCII ZIPs into **Reference data** or choose their extracted folders. Fitment stops if the set is unavailable or incomplete. [Set up local reference data](docs/refdb.md) and check the release dates before treating a missing ID as a catalog error.
 
+Enhanced checks whether options belong together. For example, a body style and door count can each be valid while the pair is wrong. [See which vehicle options are checked](docs/refdb.md#vcdb).
+
 Fitment targets a [documented subset of ACES 4.2](docs/cli.md#rule-ids). It can read 4.0 and 4.1 with a warning. An overlap calls for review because qualifiers can describe different vehicles. Passing these checks does not certify full schema compliance or physical compatibility.
 
 ## Use Fitment in a workflow

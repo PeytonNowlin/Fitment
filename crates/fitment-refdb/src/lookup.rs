@@ -1,3 +1,4 @@
+use crate::equipment::{Equipment, Requested};
 use anyhow::Result;
 use duckdb::Connection;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -12,6 +13,7 @@ pub struct RefDbLookup {
     engine_combos_by_bv: HashMap<u32, Vec<EngineCombo>>,
     transmission_rows: HashMap<(u32, u32), Vec<VehicleRow>>,
     has_engine_data: bool,
+    equipment: Equipment,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -88,6 +90,7 @@ pub fn load_lookup(conn: &Connection) -> Result<RefDbLookup> {
         engine_combos_by_bv,
         transmission_rows,
         has_engine_data,
+        equipment: Equipment::load(conn)?,
     })
 }
 
@@ -111,6 +114,16 @@ impl RefDbLookup {
         !self.transmission_rows.is_empty()
     }
 
+    pub fn require_vehicle_field(&self, field: &str) -> Result<()> {
+        match field {
+            "transmission_id" => anyhow::ensure!(self.has_transmissions(),
+                "This catalog includes transmissions. Replace Vehicles with a set containing VehicleToTransmission.txt or run Basic instead."),
+            "brake_type_id" => anyhow::bail!("Enhanced cannot verify a BrakeType without a front or rear position. Review the BrakeType field or run Basic instead."),
+            _ => self.equipment.require(field)?,
+        }
+        Ok(())
+    }
+
     pub fn qualifier_exists(&self, id: u32) -> bool {
         self.qualifiers.contains(&id)
     }
@@ -120,7 +133,9 @@ impl RefDbLookup {
         base_vehicle_id: u32,
         attrs: &BTreeMap<&str, Option<u32>>,
     ) -> bool {
-        if !self.basevehicle_exists(base_vehicle_id) {
+        if !self.basevehicle_exists(base_vehicle_id)
+            || attrs.get("brake_type_id").is_some_and(Option::is_some)
+        {
             return false;
         }
 
@@ -139,6 +154,7 @@ impl RefDbLookup {
             .any(|k| attrs.get(*k).and_then(|v| *v).is_some());
         let transmission_id = attrs.get("transmission_id").and_then(|v| *v);
 
+        let equipment = Requested::from_attributes(attrs);
         if has_engine {
             if !self.has_engine_data {
                 return false;
@@ -148,6 +164,7 @@ impl RefDbLookup {
             };
             return combos.iter().any(|combo| {
                 engine_combo_matches(combo, attrs)
+                    && self.equipment.matches(combo.vehicle_id, &equipment)
                     && match transmission_id {
                         None => true,
                         Some(id) => self
@@ -167,18 +184,23 @@ impl RefDbLookup {
             let Some(rows) = self.transmission_rows.get(&(base_vehicle_id, tid)) else {
                 return false;
             };
-            return rows.iter().any(|row| vehicle_row_matches(row, attrs));
+            return rows.iter().any(|row| {
+                vehicle_row_matches(row, attrs)
+                    && self.equipment.matches(row.vehicle_id, &equipment)
+            });
         }
 
         let sub_model_id = attrs.get("sub_model_id").and_then(|v| *v);
         let region_id = attrs.get("region_id").and_then(|v| *v);
-        if sub_model_id.is_none() && region_id.is_none() {
+        if sub_model_id.is_none() && region_id.is_none() && equipment.is_empty() {
             return true;
         }
         let Some(rows) = self.vehicle_rows.get(&base_vehicle_id) else {
             return false;
         };
-        rows.iter().any(|row| vehicle_row_matches(row, attrs))
+        rows.iter().any(|row| {
+            vehicle_row_matches(row, attrs) && self.equipment.matches(row.vehicle_id, &equipment)
+        })
     }
 }
 

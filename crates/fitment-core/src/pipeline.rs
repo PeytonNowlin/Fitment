@@ -186,7 +186,8 @@ pub fn run_validation_with_progress(
 struct BatchChecks {
     catalog: CatalogIndex,
     reference: Vec<Box<dyn Check>>,
-    has_transmissions: bool,
+    lookup: Option<Arc<fitment_refdb::RefDbLookup>>,
+    verified_fields: [bool; crate::model::VEHICLE_FIELD_COUNT],
     pool: Option<rayon::ThreadPool>,
 }
 
@@ -212,7 +213,7 @@ impl BatchChecks {
             self.pool = Some(rayon::ThreadPoolBuilder::new().num_threads(n).build()?);
         }
         let lookup = Arc::new(db.load_lookup()?);
-        self.has_transmissions = lookup.has_transmissions();
+        self.lookup = Some(lookup.clone());
         self.reference = vec![
             Box::new(VcdbBaseVehicleCheck {
                 lookup: lookup.clone(),
@@ -237,9 +238,17 @@ impl BatchChecks {
         let start = findings.len();
         findings.extend(schema::validate_batch(file, doc));
         self.catalog.check(file, &doc.apps, findings);
-        if !self.reference.is_empty() {
-            anyhow::ensure!(self.has_transmissions || !doc.apps.iter().any(|app| app.transmission_id.is_some()),
-                "This catalog includes transmissions. Replace Vehicles with a set containing VehicleToTransmission.txt or run Basic instead.");
+        if let Some(db) = &self.lookup {
+            // Check availability once per field, across batches, before any
+            // missing mapping can be misreported as an invalid catalog ID.
+            for app in &doc.apps {
+                for (index, (key, value)) in app.vehicle_fields().into_iter().enumerate() {
+                    if value.is_some() && !self.verified_fields[index] {
+                        db.require_vehicle_field(key)?;
+                        self.verified_fields[index] = true;
+                    }
+                }
+            }
             let run = || {
                 self.reference
                     .par_iter()

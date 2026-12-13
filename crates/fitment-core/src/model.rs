@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+pub(crate) const VEHICLE_FIELD_COUNT: usize = 26;
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AcesDocument {
     pub aces_version: Option<String>,
@@ -130,7 +132,7 @@ impl App {
         BTreeMap::from(self.vehicle_fields())
     }
 
-    pub(crate) fn vehicle_fields(&self) -> [(&'static str, Option<u32>); 26] {
+    pub(crate) fn vehicle_fields(&self) -> [(&'static str, Option<u32>); VEHICLE_FIELD_COUNT] {
         [
             ("sub_model_id", self.sub_model_id),
             ("engine_base_id", self.engine_base_id),

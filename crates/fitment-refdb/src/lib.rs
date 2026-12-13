@@ -1,5 +1,6 @@
 //! DuckDB-backed reference database for VCdb, PCdb, and Qdb.
 
+mod equipment;
 mod import;
 mod lookup;
 mod query;

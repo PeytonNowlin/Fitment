@@ -8,7 +8,7 @@ use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use zip::ZipArchive;
 
-const EXTRA: &str = "VehicleToTransmission.txt";
+use crate::equipment::{self, TRANSMISSION_LINK};
 const MAX_ENTRIES: usize = 10_000;
 const MAX_TABLE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
@@ -171,6 +171,7 @@ fn scan(path: &Path, output: Option<&Path>) -> Result<SourceInfo> {
         "{} contains tables from different releases.",
         kind.label()
     );
+    equipment::verify_pairs(&tables.names)?;
     let release = tables
         .dates
         .into_iter()
@@ -210,7 +211,7 @@ fn collect(dir: &Path, depth: usize, paths: &mut Vec<PathBuf>, count: &mut usize
 
 fn identify(name: &str) -> Option<(Dataset, &'static str)> {
     for kind in Dataset::ALL {
-        let extra = (kind == Dataset::Vcdb).then_some(EXTRA);
+        let extra = equipment::files().filter(|_| kind == Dataset::Vcdb);
         for table in kind.files().iter().copied().chain(extra) {
             if name.eq_ignore_ascii_case(table)
                 || name
@@ -271,7 +272,7 @@ impl Tables {
             .collect::<Vec<_>>();
         let first = lines.next().unwrap_or_default();
         let required = columns(table);
-        for col in required {
+        for col in required.iter().copied().chain(equipment::columns(table)) {
             ensure!(
                 header.iter().any(|s| s.eq_ignore_ascii_case(col)),
                 "{table} is missing the {col} column."
@@ -308,7 +309,7 @@ fn columns(table: &str) -> &'static [&'static str] {
             "EngineVersionID",
         ],
         "VehicleToEngineConfig.txt" => &["VehicleID", "EngineConfigID"],
-        EXTRA => &["VehicleID", "TransmissionID"],
+        TRANSMISSION_LINK => &["VehicleID", "TransmissionID"],
         "Parts.txt" => &["PartTerminologyID", "PartTerminologyName"],
         "Positions.txt" => &["PositionID"],
         "CodeMaster.txt" => &["PartTerminologyID", "PositionID"],

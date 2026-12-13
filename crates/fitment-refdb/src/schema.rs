@@ -47,6 +47,16 @@ pub fn init_schema(conn: &Connection) -> Result<()> {
             transmission_id INTEGER NOT NULL
         );
 
+        -- The family-specific meaning of each slot is defined in equipment.rs.
+        -- Values in one row belong to the same configuration on the same vehicle.
+        CREATE TABLE IF NOT EXISTS vehicle_equipment (
+            vehicle_id INTEGER NOT NULL,
+            family VARCHAR NOT NULL,
+            value_a INTEGER,
+            value_b INTEGER,
+            value_c INTEGER
+        );
+
         CREATE TABLE IF NOT EXISTS part_type (
             part_type_id INTEGER PRIMARY KEY,
             part_type_name VARCHAR

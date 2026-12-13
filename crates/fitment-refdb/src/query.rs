@@ -17,94 +17,13 @@ pub fn valid_vehicle_combo(
         return Ok(false);
     }
 
-    let engine_attrs = [
-        "engine_base_id",
-        "engine_designation_id",
-        "engine_vin_id",
-        "valves_id",
-        "fuel_type_id",
-        "aspiration_id",
-        "cylinder_head_type_id",
-        "engine_version_id",
-    ];
-    let has_engine = engine_attrs
-        .iter()
-        .any(|k| attrs.get(*k).and_then(|v| *v).is_some());
-    let transmission_id = attrs.get("transmission_id").and_then(|v| *v);
-
-    if has_engine {
-        return valid_engine_combo(conn, base_vehicle_id, attrs);
+    if attrs.get("brake_type_id").is_some_and(Option::is_some) {
+        return Ok(false);
     }
-
-    if let Some(tid) = transmission_id {
-        return valid_transmission_combo(conn, base_vehicle_id, attrs, tid);
+    let equipment = crate::equipment::Requested::from_attributes(attrs);
+    if !equipment.is_empty() && !crate::equipment::table_exists(conn)? {
+        return Ok(false);
     }
-
-    valid_base_vehicle_attrs(conn, base_vehicle_id, attrs)
-}
-
-fn valid_base_vehicle_attrs(
-    conn: &Connection,
-    base_vehicle_id: u32,
-    attrs: &BTreeMap<&str, Option<u32>>,
-) -> Result<bool> {
-    let sub_model_id = attrs.get("sub_model_id").and_then(|v| *v);
-    let region_id = attrs.get("region_id").and_then(|v| *v);
-
-    if sub_model_id.is_none() && region_id.is_none() {
-        return Ok(true);
-    }
-
-    let mut sql = String::from("SELECT 1 FROM vehicle WHERE base_vehicle_id = ?");
-    let mut params: Vec<u32> = vec![base_vehicle_id];
-
-    if let Some(id) = sub_model_id {
-        sql.push_str(" AND sub_model_id = ?");
-        params.push(id);
-    }
-    if let Some(id) = region_id {
-        sql.push_str(" AND region_id = ?");
-        params.push(id);
-    }
-    sql.push_str(" LIMIT 1");
-
-    let mut stmt = conn.prepare(&sql)?;
-    let param_refs: Vec<&dyn duckdb::ToSql> =
-        params.iter().map(|p| p as &dyn duckdb::ToSql).collect();
-    let mut rows = stmt.query(param_refs.as_slice())?;
-    Ok(rows.next()?.is_some())
-}
-
-fn valid_engine_combo(
-    conn: &Connection,
-    base_vehicle_id: u32,
-    attrs: &BTreeMap<&str, Option<u32>>,
-) -> Result<bool> {
-    let mut sql = String::from(
-        r#"
-        SELECT 1
-        FROM vehicle v
-        JOIN vehicle_to_engine_config vtec ON v.vehicle_id = vtec.vehicle_id
-        JOIN engine_config ec ON ec.engine_config_id = vtec.engine_config_id
-        WHERE v.base_vehicle_id = ?
-        "#,
-    );
-    let mut params: Vec<u32> = vec![base_vehicle_id];
-
-    if let Some(id) = attrs.get("sub_model_id").and_then(|v| *v) {
-        sql.push_str(" AND v.sub_model_id = ?");
-        params.push(id);
-    }
-    if let Some(id) = attrs.get("region_id").and_then(|v| *v) {
-        sql.push_str(" AND v.region_id = ?");
-        params.push(id);
-    }
-
-    if let Some(id) = attrs.get("transmission_id").and_then(|v| *v) {
-        sql.push_str(" AND EXISTS (SELECT 1 FROM vehicle_to_transmission t WHERE t.vehicle_id = v.vehicle_id AND t.transmission_id = ?)");
-        params.push(id);
-    }
-
     let engine_cols = [
         ("engine_base_id", "ec.engine_base_id"),
         ("engine_designation_id", "ec.engine_designation_id"),
@@ -115,53 +34,41 @@ fn valid_engine_combo(
         ("cylinder_head_type_id", "ec.cylinder_head_type_id"),
         ("engine_version_id", "ec.engine_version_id"),
     ];
-
-    for (attr, col) in engine_cols {
-        if let Some(id) = attrs.get(attr).and_then(|v| *v) {
-            sql.push_str(&format!(" AND {col} = ?"));
-            params.push(id);
+    let mut sql = String::from("SELECT 1 FROM vehicle v WHERE v.base_vehicle_id=?");
+    let mut params = vec![base_vehicle_id];
+    for (field, column) in [
+        ("sub_model_id", "v.sub_model_id"),
+        ("region_id", "v.region_id"),
+    ] {
+        if let Some(Some(value)) = attrs.get(field) {
+            sql.push_str(&format!(" AND {column}=?"));
+            params.push(*value);
         }
     }
-
-    sql.push_str(" LIMIT 1");
-
-    let mut stmt = conn.prepare(&sql)?;
-    let param_refs: Vec<&dyn duckdb::ToSql> =
-        params.iter().map(|p| p as &dyn duckdb::ToSql).collect();
-    let mut rows = stmt.query(param_refs.as_slice())?;
-    Ok(rows.next()?.is_some())
-}
-
-fn valid_transmission_combo(
-    conn: &Connection,
-    base_vehicle_id: u32,
-    attrs: &BTreeMap<&str, Option<u32>>,
-    transmission_id: u32,
-) -> Result<bool> {
-    let mut sql = String::from(
-        r#"
-        SELECT 1
-        FROM vehicle v
-        JOIN vehicle_to_transmission vtt ON v.vehicle_id = vtt.vehicle_id
-        WHERE v.base_vehicle_id = ? AND vtt.transmission_id = ?
-        "#,
-    );
-    let mut params = vec![base_vehicle_id, transmission_id];
-
-    if let Some(id) = attrs.get("sub_model_id").and_then(|v| *v) {
-        sql.push_str(" AND v.sub_model_id = ?");
-        params.push(id);
+    if let Some(Some(id)) = attrs.get("transmission_id") {
+        sql.push_str(" AND EXISTS (SELECT 1 FROM vehicle_to_transmission t WHERE t.vehicle_id=v.vehicle_id AND t.transmission_id=?)");
+        params.push(*id);
     }
-    if let Some(id) = attrs.get("region_id").and_then(|v| *v) {
-        sql.push_str(" AND v.region_id = ?");
-        params.push(id);
+    if engine_cols
+        .iter()
+        .any(|(key, _)| attrs.get(key).is_some_and(Option::is_some))
+    {
+        sql.push_str(" AND EXISTS (SELECT 1 FROM vehicle_to_engine_config l JOIN engine_config ec USING(engine_config_id) WHERE l.vehicle_id=v.vehicle_id");
+        for (field, column) in engine_cols {
+            if let Some(Some(id)) = attrs.get(field) {
+                sql.push_str(&format!(" AND {column}=?"));
+                params.push(*id);
+            }
+        }
+        sql.push(')');
+    }
+    equipment.append_conditions(&mut sql, &mut params);
+    if params.len() == 1 {
+        return Ok(true);
     }
     sql.push_str(" LIMIT 1");
-
     let mut stmt = conn.prepare(&sql)?;
-    let param_refs: Vec<&dyn duckdb::ToSql> =
-        params.iter().map(|p| p as &dyn duckdb::ToSql).collect();
-    let mut rows = stmt.query(param_refs.as_slice())?;
+    let mut rows = stmt.query(duckdb::params_from_iter(params))?;
     Ok(rows.next()?.is_some())
 }
 

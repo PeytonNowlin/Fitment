@@ -36,7 +36,22 @@ Point `import-*` at the **extracted drop folder** (e.g. `AutoCare_VCdb_NA_LDMDHD
 | `*Vehicle.txt` | Vehicle IDs, submodel, region |
 | `*EngineConfig.txt` | Engine attribute combinations |
 | `*VehicleToEngineConfig.txt` | Links vehicles to engine configs |
-| `*VehicleToTransmission.txt` | Optional; transmission validation |
+
+Include the corresponding files below for catalogs with these options. A required link and its configuration table must come from the same release. If a field is missing from the saved data, **Replace** Vehicles with the complete download. Older schema 2 databases still work for the fields they contain.
+
+| Catalog options | Additional VCdb files |
+| --- | --- |
+| Drive type | `VehicleToDriveType.txt` |
+| Wheelbase | `VehicleToWheelBase.txt` |
+| Manufacturer body code | `VehicleToMfrBodyCode.txt` |
+| Body type and door count | `VehicleToBodyStyleConfig.txt` and `BodyStyleConfig.txt` |
+| Bed type and length | `VehicleToBedConfig.txt` and `BedConfig.txt` |
+| Front and rear brake types, brake system | `VehicleToBrakeConfig.txt` and `BrakeConfig.txt` |
+| Steering type and system | `VehicleToSteeringConfig.txt` and `SteeringConfig.txt` |
+| Transmission ID | `VehicleToTransmission.txt` |
+| Transmission control and speed count | `VehicleToTransmission.txt`, `Transmission.txt` and `TransmissionBase.txt` |
+
+For example, a vehicle may be listed with two doors on one body style and four on another. Fitment checks the body style and door count together. If the door count column has no usable values, the check stops and explains how to update the data.
 
 ### PCdb
 

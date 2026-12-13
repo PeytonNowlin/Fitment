@@ -82,7 +82,9 @@ Fitment reports the most specific comparison per source record (FIT002 > FIT004 
 
 ### FIT006 — vcdb-attributes
 
-Supported submodel, region, engine and transmission constraints must match a common VCdb vehicle. Engine checks cover base, designation, VIN, valves, fuel type, aspiration, cylinder head type and version. A catalog containing Transmission IDs requires the optional transmission mapping. Other attribute IDs can distinguish overlap scopes but are outside the reference lookup.
+Submodel, region, engine, transmission, drive type, body, doors, wheelbase, bed, brakes and steering must match a common VCdb vehicle. Engine checks cover base, designation, VIN, valves, fuel type, aspiration, cylinder head type and version. Fields within each configuration must match the same row. Different configuration families are linked through vehicle ID. This cannot establish that a manufacturer offered every combination of options on that vehicle.
+
+Enhanced requires the [corresponding vehicle tables](refdb.md#vcdb) for the fields used in the catalog. An unspecified front or rear position on a generic `BrakeType` is ambiguous and stops Enhanced. Use the specific front or rear field when known.
 
 If FIT005 already failed for the same app, FIT006 is not reported (the base vehicle is missing, so attribute validation is skipped).
 
