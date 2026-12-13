@@ -341,3 +341,36 @@ fn csv_treats_untrusted_part_numbers_as_text() {
     std::fs::remove_file(file).unwrap();
     assert!(stdout_str(&out).contains("\"'=1+1,\"\"test\"\"\""));
 }
+
+#[test]
+fn an_invalid_exclusion_cannot_hide_a_whole_rule() {
+    let path = std::env::temp_dir().join(format!("exclusions-{}.txt", std::process::id()));
+    let source = fixture("examples/brake-pads.xml");
+    for line in ["FIT001:app=23", "FIT001:app_id=", "FIT001:", "FIT999"] {
+        std::fs::write(&path, format!("# comment\n{line}\n")).unwrap();
+        let out = run(&[
+            "validate",
+            source.to_str().unwrap(),
+            "--suppress",
+            path.to_str().unwrap(),
+            "--format",
+            "json",
+        ]);
+        assert_ne!(exit_code(&out), 0, "{line} hid a finding");
+        assert!(out.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("line 2"));
+    }
+    std::fs::write(&path, "FIT001:app_id=17").unwrap();
+    let out = run(&[
+        "validate",
+        source.to_str().unwrap(),
+        "--suppress",
+        path.to_str().unwrap(),
+        "--format",
+        "json",
+    ]);
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(exit_code(&out), 0);
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["coverage"]["suppressed"], 1);
+}

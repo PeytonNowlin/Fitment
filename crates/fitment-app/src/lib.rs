@@ -216,5 +216,6 @@ pub fn load_suppressions_text(path: &Path) -> Result<String> {
 }
 
 pub fn save_suppressions_text(path: &Path, content: &str) -> Result<()> {
+    suppress::parse_suppressions(content)?;
     std::fs::write(path, content).with_context(|| format!("writing {}", path.display()))
 }

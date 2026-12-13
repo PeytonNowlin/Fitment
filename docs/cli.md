@@ -27,6 +27,10 @@ Run `fitment validate catalog.xml --format csv > review.csv` for the same suppli
 
 The CSV omits source paths, raw XML and reference records. Catalog text remains supplier data. Review the file before sharing it. Import part numbers and application IDs as text to keep leading zeros. Use JSON, NDJSON or SARIF only where diagnostic paths and messages are appropriate.
 
+### Exclude reviewed findings
+
+Use `--suppress .fitment-ignore` with one entry per line. `FIT002:app_id=17` hides a duplicate warning only for application 17. `FIT002` hides the rule throughout the file. Blank lines and lines beginning with `#` are ignored. An invalid scope or unknown rule stops the check with the line number so a typo cannot hide every issue of a particular kind. Reports count excluded findings.
+
 ## Rule IDs
 
 | ID | Name | Default severity |
@@ -136,16 +140,6 @@ hundreds of thousands), and `byte_offset` is the only locator that lets a text
 editor jump to the issue. The human formatter prints `byte N` instead of
 `line 1` for single-line files; SARIF consumers should prefer
 `region.byteOffset` over `startLine`/`startColumn` for the same reason.
-
-## Suppressions
-
-`.fitment-ignore` format (one per line):
-
-```
-# comment
-FIT002
-FIT003:app_id=42
-```
 
 ## Actual coverage
 

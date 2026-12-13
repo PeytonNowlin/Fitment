@@ -14,25 +14,40 @@ pub struct Suppression {
 pub fn load_suppressions(path: impl AsRef<Path>) -> Result<Vec<Suppression>> {
     let content = fs::read_to_string(path.as_ref())
         .with_context(|| format!("reading suppressions {}", path.as_ref().display()))?;
-    Ok(parse_suppressions(&content))
+    parse_suppressions(&content)
 }
 
-pub fn parse_suppressions(content: &str) -> Vec<Suppression> {
-    content
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .map(|line| {
-            let (rule, rest) = line.split_once(':').unwrap_or((line, ""));
-            let rule_id = RuleId::from(rule.trim());
-            let app_id = if rest.starts_with("app_id=") {
-                Some(rest.trim_start_matches("app_id=").to_string())
-            } else {
-                None
-            };
-            Suppression { rule_id, app_id }
-        })
-        .collect()
+pub fn parse_suppressions(content: &str) -> Result<Vec<Suppression>> {
+    let mut output = Vec::new();
+    for (index, raw) in content.trim_start_matches('\u{feff}').lines().enumerate() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let invalid = || {
+            anyhow::anyhow!(
+                "Invalid exclusion on line {}. Use FIT001 through FIT008, optionally followed by :app_id=17.",
+                index + 1
+            )
+        };
+        let (rule, app_id) = if let Some((rule, scope)) = line.split_once(':') {
+            let id = scope
+                .trim()
+                .strip_prefix("app_id=")
+                .map(str::trim)
+                .filter(|v| !v.is_empty() && !v.contains([':', '=']))
+                .ok_or_else(invalid)?;
+            (rule.trim(), Some(id.to_owned()))
+        } else {
+            (line, None)
+        };
+        let rule_id = RuleId::from(rule);
+        if rule_id.name() == "unknown" {
+            return Err(invalid());
+        }
+        output.push(Suppression { rule_id, app_id });
+    }
+    Ok(output)
 }
 
 pub fn apply_suppressions(findings: Vec<Finding>, suppressions: &[Suppression]) -> Vec<Finding> {
@@ -64,7 +79,7 @@ mod tests {
 
     #[test]
     fn parses_suppressions() {
-        let s = parse_suppressions("# comment\nFIT002\nFIT003:app_id=42\n");
+        let s = parse_suppressions("# comment\nFIT002\nFIT003:app_id=42\n").unwrap();
         assert_eq!(s.len(), 2);
         assert_eq!(s[0].rule_id, RuleId::from("FIT002"));
         assert_eq!(s[1].app_id.as_deref(), Some("42"));
