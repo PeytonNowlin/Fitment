@@ -219,3 +219,62 @@ fn a_catalog_smaller_than_one_batch_still_reports_the_checking_stage() {
     assert!(seen.contains(&(Stage::Checking, 2)));
     assert_eq!(seen.last(), Some(&(Stage::Organizing, 2)));
 }
+
+#[test]
+fn matching_keeps_first_evidence_across_variants_and_batched_exports() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("variants.xml");
+    let mut xml = String::from("<ACES version='4.2'><Header><Company>Example</Company><TransferDate>2026-01-29</TransferDate></Header>\n");
+    let record = |id: &str, action: &str, brand: &str, engine: u32, part: &str| {
+        format!(
+        "<App action='{action}' id='{id}'><BaseVehicle id='1001'/><EngineBase id='{engine}'/><PartType id='500'/><Part BrandAAIAID='{brand}'>{part}</Part></App>\n"
+    )
+    };
+    xml.push_str(&record("0001", "A", "AAAA", 1, "DEMO|X"));
+    xml.push_str(&record("0002", "A", "AAAA", 2, "DEMO|X"));
+    xml.push_str(&record("0003", "A", "BBBB", 2, "DEMO|X"));
+    xml.push_str(&record("0004", "D", "AAAA", 2, "DEMO|X"));
+    for i in 5..10_000 {
+        xml.push_str(&record(
+            &i.to_string(),
+            "A",
+            "AAAA",
+            i,
+            &format!("DEMO-{i}"),
+        ));
+    }
+    xml.push_str(&record("10000", "A", "AAAA", 2, "DEMO|X"));
+    xml.push_str(&record("10001", "A", "AAAA", 1, "DEMO|X"));
+    xml.push_str(&record("10002", "A", "BBBB", 2, "DEMO|X"));
+    xml.push_str(&record("10003", "D", "AAAA", 2, "DEMO|X"));
+    xml.push_str("<Footer><RecordCount>10003</RecordCount></Footer></ACES>");
+    std::fs::write(&file, &xml).unwrap();
+
+    let stream = run_validation(&file, ValidationOptions::default()).unwrap();
+    let one_batch = run_validation(
+        &file,
+        ValidationOptions {
+            fail_fast: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&stream.findings).unwrap(),
+        serde_json::to_value(&one_batch.findings).unwrap()
+    );
+    assert_eq!(stream.summary, one_batch.summary);
+    assert_eq!(stream.findings.len(), 4);
+    for (index, other) in ["0002", "0001", "0003", "0004"].into_iter().enumerate() {
+        let finding = &stream.findings[index];
+        assert_eq!(finding.rule_id, RuleId::duplicate_app());
+        assert_eq!(finding.related_app(), Some(other));
+        assert_eq!(finding.location.line.unwrap() as usize, 10_001 + index);
+        let start = finding.location.byte_offset.unwrap() as usize;
+        assert!(xml[start..].starts_with(&format!(
+            "<App action='{}' id='{}'",
+            if index == 3 { "D" } else { "A" },
+            10_000 + index
+        )));
+    }
+}

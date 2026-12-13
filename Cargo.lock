@@ -1358,6 +1358,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "fitment-refdb",
+ "hashbrown 0.15.5",
  "insta",
  "quick-xml 0.37.5",
  "rayon",

@@ -6,34 +6,52 @@ use crate::finding::{Finding, Location};
 use crate::model::{App, AppLocation, NoteRef, QualifierRef};
 use crate::rule::RuleId;
 use crate::severity::Severity;
-use std::collections::HashMap;
+use hashbrown::{hash_table::Entry, HashTable};
+use std::collections::{hash_map::RandomState, HashMap, HashSet};
+use std::hash::BuildHasher;
+use std::rc::Rc;
+
+// Most catalogs reuse a few brands and actions across thousands of parts.
+// Intern the pair once and keep equality exact, including absent fields.
+#[derive(Hash, Eq, PartialEq)]
+struct Identity {
+    brand: Option<Box<str>>,
+    action: Option<Box<str>>,
+}
 
 #[derive(Hash, Eq, PartialEq)]
 struct Group {
     part: Box<str>,
     base: u32,
     part_type: u32,
-    brand: Option<Box<str>>,
-    action: Option<Box<str>>,
+    identity: usize,
 }
 
 impl Group {
-    fn of(app: &App) -> Option<Self> {
-        Some(Self {
-            part: app.part.as_deref()?.into(),
-            base: app.base_vehicle_id?,
-            part_type: app.part_type_id?,
+    fn of(app: &App, identities: &mut HashMap<Identity, usize>) -> Option<Self> {
+        let part = app.part.as_deref()?.into();
+        let base = app.base_vehicle_id?;
+        let part_type = app.part_type_id?;
+        let key = Identity {
             brand: app
                 .brand_aaia_id
                 .as_deref()
                 .or(app.brand_label.as_deref())
                 .map(Into::into),
             action: app.action.as_deref().map(Into::into),
+        };
+        let next = identities.len();
+        let identity = *identities.entry(key).or_insert(next);
+        Some(Self {
+            part,
+            base,
+            part_type,
+            identity,
         })
     }
 }
 
-#[derive(Eq, PartialEq)]
+#[derive(Hash, Eq, PartialEq)]
 pub(super) struct Constraints {
     // Most applications constrain only a few of the 26 supported vehicle attributes.
     attributes: Box<[(u8, u32)]>,
@@ -92,24 +110,77 @@ impl Constraints {
 struct Record {
     id: Box<str>,
     location: AppLocation,
-    constraints: Constraints,
+    constraints: Rc<Constraints>,
+}
+
+impl Record {
+    fn new(app: &App, constraints: Constraints, pool: &mut HashSet<Rc<Constraints>>) -> Self {
+        // Avoid a second unbounded index for catalogs with lots of unique notes.
+        // Sharing is optional. A cache miss never changes which record matches.
+        let shared = pool.get(&constraints).cloned().unwrap_or_else(|| {
+            let value = Rc::new(constraints);
+            if pool.len() < 4096 {
+                pool.insert(Rc::clone(&value));
+            }
+            value
+        });
+        Self {
+            id: app.app_id.as_str().into(),
+            location: app.location.clone(),
+            constraints: shared,
+        }
+    }
+}
+
+// The common case is a single application. Inline the first observation and
+// allocate space for more only when the same part has a distinct variant.
+struct Variants {
+    key: Group,
+    first: Record,
+    others: Vec<Record>,
+}
+
+impl Variants {
+    fn iter(&self) -> impl Iterator<Item = &Record> {
+        std::iter::once(&self.first).chain(&self.others)
+    }
 }
 
 #[derive(Default)]
 pub(crate) struct CatalogIndex {
-    groups: HashMap<Group, Vec<Record>>,
+    // Keep the table small while it grows. The records live together in file order.
+    groups: HashTable<usize>,
+    records: Vec<Variants>,
+    hash: RandomState,
+    identities: HashMap<Identity, usize>,
+    pool: HashSet<Rc<Constraints>>,
     pub collapsed: usize,
 }
 
 impl CatalogIndex {
     pub fn check(&mut self, file: &str, apps: &[App], findings: &mut Vec<Finding>) {
         for app in apps {
-            let Some(key) = Group::of(app) else { continue };
-            let group = self
-                .groups
-                .entry(key)
-                .or_insert_with(|| Vec::with_capacity(1));
+            let Some(key) = Group::of(app, &mut self.identities) else {
+                continue;
+            };
             let current = Constraints::from(app);
+            let entry = self.groups.entry(
+                self.hash.hash_one(&key),
+                |&i| self.records[i].key == key,
+                |&i| self.hash.hash_one(&self.records[i].key),
+            );
+            let group = match entry {
+                Entry::Vacant(entry) => {
+                    entry.insert(self.records.len());
+                    self.records.push(Variants {
+                        key,
+                        first: Record::new(app, current, &mut self.pool),
+                        others: Vec::new(),
+                    });
+                    continue;
+                }
+                Entry::Occupied(entry) => &mut self.records[*entry.get()],
+            };
             let mut exact = None;
             let mut conflict = None;
             let mut possible = None;
@@ -188,12 +259,10 @@ impl CatalogIndex {
             }
             // Keep the first example of an equivalent, unrecognized scope too.
             // It can support an overlap warning but never proves an exact duplicate.
-            if exact.is_none() && !group.iter().any(|r| r.constraints == current) {
-                group.push(Record {
-                    id: app.app_id.as_str().into(),
-                    location: app.location.clone(),
-                    constraints: current,
-                });
+            if exact.is_none()
+                && !(current.unrecognized && group.iter().any(|r| *r.constraints == current))
+            {
+                group.others.push(Record::new(app, current, &mut self.pool));
             }
         }
     }

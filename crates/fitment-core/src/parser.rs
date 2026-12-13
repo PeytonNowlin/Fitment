@@ -2,6 +2,7 @@ use crate::model::{AcesDocument, App, AppLocation, Header, NoteRef, ParseWarning
 use anyhow::{bail, ensure, Context, Result};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
+use std::borrow::Cow;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::Path;
@@ -115,7 +116,7 @@ fn read<R: BufRead>(
                 ensure!(depth < 128, "XML nesting is too deep at line {line}.");
                 ensure!(valid_name(name), "Invalid XML element at line {line}.");
                 let attrs = attributes(&e).with_context(|| format!("Invalid XML attributes at line {line}"))?;
-                let attr = |key: &str| attrs.iter().find(|(k,_)| k == key).map(|(_,v)| v.as_str());
+                let attr = |key: &str| attrs.iter().find(|(k,_)| *k == key).map(|(_,v)| v.as_ref());
                 if depth == 0 {
                     ensure!(!root && name == "ACES", "Choose one ACES XML catalog. Expected a single ACES root element at line {line}.");
                     root = true;
@@ -145,7 +146,7 @@ fn read<R: BufRead>(
                                 ..App::default()
                             };
                             for (key, _) in &attrs {
-                                if !matches!(key.as_str(), "id" | "action" | "ref") {
+                                if !matches!(*key, "id" | "action" | "ref") {
                                     push_warning(&mut doc.parse_warnings, line, column, offset,
                                         format!("Unexpected attribute '{key}' on <App>"), Some(app.app_id.clone()));
                                 }
@@ -247,15 +248,15 @@ fn read<R: BufRead>(
 fn begin_app_field(
     app: &mut App,
     name: &str,
-    attrs: &[(String, String)],
+    attrs: &[Attribute<'_>],
     field: &mut String,
     warnings: &mut Vec<ParseWarning>,
 ) {
     let attr = |key: &str| {
         attrs
             .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.as_str())
+            .find(|(k, _)| *k == key)
+            .map(|(_, v)| v.as_ref())
     };
     let id = attr("id")
         .and_then(|s| s.parse::<u32>().ok())
@@ -319,11 +320,15 @@ fn valid_name(name: &str) -> bool {
         && chars.all(|c| c.is_alphanumeric() || matches!(c, '_' | ':' | '-' | '.'))
 }
 
-fn attributes(e: &BytesStart<'_>) -> Result<Vec<(String, String)>> {
+// Most values are plain numbers. Borrow the event bytes unless XML entity
+// decoding actually needs storage. Only parsed fields outlive the event.
+type Attribute<'a> = (&'a str, Cow<'a, str>);
+
+fn attributes<'a>(e: &'a BytesStart<'_>) -> Result<Vec<Attribute<'a>>> {
     e.attributes()
         .map(|attr| {
             let attr = attr?;
-            let key = std::str::from_utf8(attr.key.as_ref())?;
+            let key = std::str::from_utf8(attr.key.into_inner())?;
             ensure!(
                 valid_name(key) && !attr.value.contains(&b'<'),
                 "Invalid attribute"
@@ -333,7 +338,7 @@ fn attributes(e: &BytesStart<'_>) -> Result<Vec<(String, String)>> {
                 !value.chars().any(invalid_xml_char),
                 "Invalid attribute value"
             );
-            Ok((key.into(), value.into_owned()))
+            Ok((key, value))
         })
         .collect()
 }

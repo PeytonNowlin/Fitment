@@ -96,13 +96,13 @@ pub struct AppLocation {
     pub byte_offset: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq, Ord, PartialOrd)]
+#[derive(Debug, Clone, Serialize, Deserialize, Hash, Eq, PartialEq, Ord, PartialOrd)]
 pub struct QualifierRef {
     pub qualifier_id: u32,
     pub text: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq, Ord, PartialOrd)]
+#[derive(Debug, Clone, Serialize, Deserialize, Hash, Eq, PartialEq, Ord, PartialOrd)]
 pub struct NoteRef {
     pub note_id: Option<u32>,
     pub text: Option<String>,
