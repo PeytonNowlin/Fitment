@@ -91,6 +91,8 @@ fn read<R: BufRead>(
     let mut seen_header = false;
     let mut seen_footer = false;
     let mut seen_app = false;
+    let mut seen_part = false;
+    let mut seen_qty = false;
     loop {
         let offset = reader.buffer_position();
         let line = reader.get_ref().line;
@@ -134,6 +136,8 @@ fn read<R: BufRead>(
                             if header_only { return Ok(doc); }
                             ensure!(!seen_footer, "Application after Footer at line {line}.");
                             seen_app = true;
+                            seen_part = false;
+                            seen_qty = false;
                             app = App {
                                 app_id: attr("id").unwrap_or_default().trim().into(),
                                 action: attr("action").map(str::to_owned),
@@ -159,6 +163,11 @@ fn read<R: BufRead>(
                         text.clear();
                         match section.as_str() {
                             "App" => {
+                                match name {
+                                    "Part" if std::mem::replace(&mut seen_part, true) => app.invalid_fields.push("Part is repeated".into()),
+                                    "Qty" | "Quantity" if std::mem::replace(&mut seen_qty, true) => app.invalid_fields.push("Qty is repeated".into()),
+                                    _ => {}
+                                }
                                 begin_app_field(&mut app, name, &attrs, &mut field, &mut doc.parse_warnings);
                             }
                             "Header" if !is_known_header_element(name) => push_warning(&mut doc.parse_warnings,line,column,offset,
@@ -276,9 +285,6 @@ fn begin_app_field(
     }
     match name {
         "Part" => {
-            if app.part.is_some() {
-                app.invalid_fields.push("Part is repeated".into());
-            }
             if let Some(brand) = attr("BrandAAIAID") {
                 app.brand_aaia_id = Some(brand.into());
             }
@@ -443,35 +449,36 @@ fn is_vehicle_attr(tag: &str) -> bool {
 }
 
 fn set_vehicle_attr(app: &mut App, tag: &str, id: u32) {
-    match tag {
-        "SubModel" => app.sub_model_id = Some(id),
-        "Region" => app.region_id = Some(id),
-        "EngineBase" => app.engine_base_id = Some(id),
-        "EngineVIN" => app.engine_vin_id = Some(id),
-        "EngineDesignation" => app.engine_designation_id = Some(id),
-        "EngineVersion" => app.engine_version_id = Some(id),
-        "ValvesPerEngine" => app.valves_id = Some(id),
-        "Aspiration" => app.aspiration_id = Some(id),
-        "CylinderHeadType" => app.cylinder_head_type_id = Some(id),
-        "FuelType" => app.fuel_type_id = Some(id),
-        "Transmission" => app.transmission_id = Some(id),
-        "TransmissionControlType" => app.transmission_control_type_id = Some(id),
-        "TransmissionNumSpeeds" => app.transmission_num_speeds_id = Some(id),
-        "BodyType" => app.body_type_id = Some(id),
-        "BodyNumDoors" => app.body_num_doors_id = Some(id),
-        "DriveType" => app.drive_type_id = Some(id),
-        "BrakeType" => app.brake_type_id = Some(id),
-        "BrakeSystem" => app.brake_system_id = Some(id),
-        "SteeringType" => app.steering_type_id = Some(id),
-        "SteeringSystem" => app.steering_system_id = Some(id),
-        "BedType" => app.bed_type_id = Some(id),
-        "BedLength" => app.bed_length_id = Some(id),
-        "WheelBase" => app.wheel_base_id = Some(id),
-        "FrontBrakeType" => app.front_brake_type_id = Some(id),
-        "RearBrakeType" => app.rear_brake_type_id = Some(id),
-        "MfrBodyCode" => app.mfr_body_code_id = Some(id),
-        _ => {}
-    }
+    let slot = match tag {
+        "SubModel" => &mut app.sub_model_id,
+        "Region" => &mut app.region_id,
+        "EngineBase" => &mut app.engine_base_id,
+        "EngineVIN" => &mut app.engine_vin_id,
+        "EngineDesignation" => &mut app.engine_designation_id,
+        "EngineVersion" => &mut app.engine_version_id,
+        "ValvesPerEngine" => &mut app.valves_id,
+        "Aspiration" => &mut app.aspiration_id,
+        "CylinderHeadType" => &mut app.cylinder_head_type_id,
+        "FuelType" => &mut app.fuel_type_id,
+        "Transmission" => &mut app.transmission_id,
+        "TransmissionControlType" => &mut app.transmission_control_type_id,
+        "TransmissionNumSpeeds" => &mut app.transmission_num_speeds_id,
+        "BodyType" => &mut app.body_type_id,
+        "BodyNumDoors" => &mut app.body_num_doors_id,
+        "DriveType" => &mut app.drive_type_id,
+        "BrakeType" => &mut app.brake_type_id,
+        "BrakeSystem" => &mut app.brake_system_id,
+        "SteeringType" => &mut app.steering_type_id,
+        "SteeringSystem" => &mut app.steering_system_id,
+        "BedType" => &mut app.bed_type_id,
+        "BedLength" => &mut app.bed_length_id,
+        "WheelBase" => &mut app.wheel_base_id,
+        "FrontBrakeType" => &mut app.front_brake_type_id,
+        "RearBrakeType" => &mut app.rear_brake_type_id,
+        "MfrBodyCode" => &mut app.mfr_body_code_id,
+        _ => return,
+    };
+    assign_id(slot, id, tag, &mut app.invalid_fields);
 }
 
 fn set_header_field(header: &mut Header, element: &str, text: Option<String>) {

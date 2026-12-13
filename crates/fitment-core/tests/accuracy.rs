@@ -184,3 +184,21 @@ fn release_dates_are_separate_from_reference_id_findings() {
         .iter()
         .all(|f| f.severity != fitment_core::Severity::Error));
 }
+
+#[test]
+fn repeated_single_value_constraints_cannot_silently_replace_existing_values() {
+    for invalid in [
+        "<EngineBase id='101'/><EngineBase id='102'/>",
+        "<Qty>1</Qty><Qty>2</Qty>",
+        "<Part/><Part>OTHER</Part>",
+    ] {
+        let findings = pair(invalid, "<EngineBase id='103'/>");
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.severity == fitment_core::Severity::Error
+                    && f.location.app_id.as_deref() == Some("9")),
+            "{invalid}"
+        );
+    }
+}

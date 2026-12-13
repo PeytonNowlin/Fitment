@@ -109,6 +109,18 @@ pub fn advice(finding: &Finding) -> Advice {
             "Confirm the export version. Request ACES 4.2 for the closest match to these checks.",
             supplier,
         ),
+        _ if msg.ends_with(" is repeated") => (
+            "Repeated field",
+            "The same field appears more than once in this application. Its intended value is unclear.",
+            "Check the field named in the issue and export one intended value for the application.",
+            editor,
+        ),
+        _ if msg.ends_with(" needs a positive numeric ID") => (
+            "Invalid ID format",
+            "One of the catalog fields has a blank, zero or nonnumeric ID.",
+            "Enter a positive numeric ID for the field named in this issue, then export again.",
+            editor,
+        ),
         _ if msg.contains("requires id attribute") => (
             "Missing application ID",
             "This record has no ID to distinguish it from the other applications.",
@@ -167,7 +179,13 @@ fn single_line(value: &str) -> String {
 pub fn reference_detail(f: &Finding) -> String {
     match f.rule_id.0.as_str() {
         RuleId::FIT005 | RuleId::FIT006 | RuleId::FIT007 | RuleId::FIT008 => f.message.clone(),
-        RuleId::FIT001 if f.message.contains("release differs") => f.message.clone(),
+        RuleId::FIT001
+            if f.message.contains("release differs")
+                || f.message.ends_with(" is repeated")
+                || f.message.ends_with(" needs a positive numeric ID") =>
+        {
+            f.message.clone()
+        }
         _ => String::new(),
     }
 }
