@@ -76,6 +76,10 @@ Install the command on your PATH with `cargo install --locked --path crates/fitm
 
 Diagnostic reports can contain paths and catalog identifiers. Review any report before sharing it. Fitment includes only synthetic test data and does not distribute Auto Care reference records.
 
+## Large catalogs
+
+A million synthetic applications took **1.01 seconds** in Basic with **168 MiB** peak memory on an Apple M4. This is the median time from three warm CLI runs. Real catalogs vary with the number of variants and findings. [See the workloads, measurements and reproduction steps](docs/performance.md).
+
 ## Develop and contribute
 
 Run `cargo run -p xtask -- check` for formatting, Clippy and the engine and CLI tests. Follow the [desktop guide](docs/desktop.md) for separate frontend and native checks. See the [architecture](docs/architecture.md) for how the crates fit together and the [roadmap](docs/roadmap.md) for release criteria.
