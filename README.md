@@ -72,7 +72,7 @@ Install the command on your PATH with `cargo install --locked --path crates/fitm
 | Catalog editor | Human | Findings and a summary of the checks run |
 | Supplier | CSV | Affected records, suggested action, owner and coverage, without local paths or raw XML |
 | Integration | JSON or NDJSON | Structured findings with diagnostic locations and coverage |
-| Code review | [SARIF](docs/sarif.md) | Rule metadata, locations and links to rule guidance |
+| Existing integrations | [Legacy SARIF](docs/sarif.md) | Fitment-specific fields. Strict SARIF 2.1.0 readers may reject this export. |
 
 Diagnostic reports can contain paths and catalog identifiers. Review any report before sharing it. Fitment includes only synthetic test data and does not distribute Auto Care reference records.
 

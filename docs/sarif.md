@@ -1,49 +1,20 @@
-# SARIF output
+# Legacy SARIF export
 
-`fitment validate --format sarif` emits [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html) for CI systems (GitHub Code Scanning, Azure DevOps, etc.).
+**Compatibility notice** — The desktop SARIF option and `fitment validate --format sarif` produce the original Fitment JSON format. It declares version 2.1.0 but uses snake_case field names that fail the [OASIS SARIF 2.1.0 schema](https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/schemas/sarif-schema-2.1.0.json). Existing integrations can continue reading those names. Use `--format json --summary` for new integrations until a standards-compliant export is available.
 
-## Mapping
+## Field mapping
 
-| Finding field | SARIF |
-|---------------|-------|
-| `location.file` | `artifactLocation.uri` |
-| `location.line` | `region.startLine` (1-based line) |
-| `location.column` | `region.startColumn` (1-based offset within the line) |
-| `location.byte_offset` | `region.byteOffset` (absolute byte position) |
-| `location.app_id` | `logicalLocations[].name` (`App/{id}`) |
-| `rule_id` | `ruleId` and `tool.driver.rules[].id` |
-| `severity` | `level` (`error`, `warning`, `note`) |
-| `message` | `message.text` |
+| Finding | Legacy output |
+| --- | --- |
+| Source file | `physical_location.artifact_location.uri` |
+| Line and column | `physical_location.region.start_line` and `start_column` |
+| Original byte position | `physical_location.region.byte_offset` |
+| Application ID | `logical_locations[].name` as `App/{id}` |
+| Rule | `rule_id` and `tool.driver.rules[].id` |
+| Severity | `level` as `error`, `warning` or `note` |
+| Explanation | `message.text` |
 
-## Tool metadata
-
-- `tool.driver.name`: `Fitment`
-- `tool.driver.version`: crate version
-- `tool.driver.informationUri`: project repository
-- Each rule includes `helpUri` pointing to `docs/cli.md#fit00N`
-
-## GitHub Actions example
-
-```yaml
-- name: Validate ACES
-  run: fitment validate catalog.xml --refdb refdb.duckdb --format sarif > results.sarif
-
-- name: Upload SARIF
-  uses: github/codeql-action/upload-sarif@v3
-  with:
-    sarif_file: results.sarif
-```
-
-## Single-line ACES files
-
-Most ACES exporters write the document on one line. In that case every finding
-will have `region.startLine: 1` and a very large `region.startColumn` (the
-offset into the one line, not into the file). Use `region.byteOffset` for
-navigation; the line/column fields are kept for SARIF schema conformance only.
-
-## Stability
-
-The SARIF envelope and rule IDs are stable for v0.1. Adding fields is non-breaking; renaming rule IDs is breaking and requires a major version bump.
+Each rule includes a `help_uri` pointing to its [rule guidance](cli.md#rule-ids). Paths and diagnostic text may identify local files or suppliers. Review the report before sharing it.
 
 ## Coverage
 
