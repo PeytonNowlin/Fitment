@@ -208,3 +208,112 @@ fn fixtures_exist() {
     assert!(Path::new(&fixture("invalid/wrong_aces_version.xml")).is_file());
     assert!(Path::new(&fixture("invalid/duplicate_apps.xml")).is_file());
 }
+
+#[test]
+fn basic_never_opens_a_configured_reference_path() {
+    let sample = fixture("valid/minimal.xml");
+    let path = sample.to_str().unwrap();
+    let normal = run(&["validate", path, "--format", "json"]);
+    let explicit = run(&[
+        "validate", path, "--mode", "basic", "--refdb", path, "--format", "json",
+    ]);
+    assert_eq!(
+        exit_code(&explicit),
+        0,
+        "{}",
+        String::from_utf8_lossy(&explicit.stderr)
+    );
+    assert_eq!(normal.stdout, explicit.stdout);
+    let v: Value = serde_json::from_slice(&explicit.stdout).unwrap();
+    assert_eq!(v["coverage"]["mode"], "basic");
+    assert_eq!(
+        v["coverage"]["checked"],
+        serde_json::json!(["FIT001", "FIT002", "FIT003", "FIT004"])
+    );
+    assert_eq!(
+        v["coverage"]["skipped"],
+        serde_json::json!(["FIT005", "FIT006", "FIT007", "FIT008"])
+    );
+    assert_eq!(v["coverage"]["input_version"], "4.2");
+}
+
+#[test]
+fn missing_reference_set_does_not_create_a_database_or_report_invalid_ids() {
+    let path = std::env::temp_dir().join(format!("fitment-missing-{}.duckdb", std::process::id()));
+    assert!(!path.exists());
+    let out = run(&[
+        "validate",
+        fixture("valid/minimal.xml").to_str().unwrap(),
+        "--refdb",
+        path.to_str().unwrap(),
+        "--format",
+        "json",
+    ]);
+    assert_ne!(exit_code(&out), 0);
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Basic"));
+    assert!(!path.exists());
+}
+
+#[test]
+fn coverage_survives_export_and_fail_fast_never_claims_catalog_checks() {
+    let f = fixture("examples/brake-pads.xml");
+    let file = f.to_str().unwrap();
+    let out = run(&["validate", file, "--format", "sarif", "--fail-fast"]);
+    let sarif: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        sarif["runs"][0]["properties"]["coverage"]["checked"],
+        serde_json::json!(["FIT001"])
+    );
+    assert_eq!(
+        sarif["runs"][0]["properties"]["coverage"]["stopped_early"],
+        true
+    );
+    let out = run(&["validate", file, "--format", "ndjson"]);
+    let line: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(line["coverage"]["mode"], "basic");
+    assert_eq!(line["details"]["part"], "BP-205");
+    let out = run(&["validate", file]);
+    assert!(stdout_str(&out).contains("IDs were not checked"));
+}
+
+#[test]
+fn explicit_basic_ignores_a_complete_set_while_refdb_alone_runs_enhanced() {
+    let dir = std::env::temp_dir().join(format!("fitment-complete-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("test.duckdb");
+    let db = path.to_str().unwrap();
+    for kind in ["vcdb", "pcdb", "qdb"] {
+        let drop = fixture("refdb-mini").join(kind);
+        let out = run(&[
+            &format!("import-{kind}"),
+            drop.to_str().unwrap(),
+            "--to",
+            db,
+        ]);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    let input = fixture("invalid/bad_vcdb.xml");
+    let file = input.to_str().unwrap();
+    let basic = run(&["validate", file, "--format", "json"]);
+    let configured = run(&[
+        "validate", file, "--mode", "basic", "--refdb", db, "--format", "json",
+    ]);
+    assert_eq!(basic.stdout, configured.stdout);
+    let full = run(&["validate", file, "--refdb", db, "--format", "json"]);
+    let v: Value = serde_json::from_slice(&full.stdout)
+        .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&full.stderr)));
+    assert_eq!(v["coverage"]["mode"], "enhanced");
+    assert_eq!(exit_code(&full), 1);
+    assert!(v["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["rule_id"] == "FIT005"));
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}

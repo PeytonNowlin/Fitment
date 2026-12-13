@@ -17,8 +17,22 @@ pub fn format_human(report: &ValidationReport) -> String {
         report.file, report.app_count
     ));
 
+    let coverage = &report.coverage;
+    out.push_str(&format!(
+        "{} · input ACES {} · rules {}\n{}\n",
+        coverage.mode.label(),
+        coverage.input_version.as_deref().unwrap_or("unknown"),
+        coverage.rules_version,
+        coverage.description()
+    ));
+    if coverage.suppressed + coverage.filtered > 0 {
+        out.push_str(&format!(
+            "{} suppressed, {} hidden by severity\n",
+            coverage.suppressed, coverage.filtered
+        ));
+    }
     if report.findings.is_empty() {
-        out.push_str(&"No findings.".green().to_string());
+        out.push_str(&"No findings to display.".green().to_string());
         out.push('\n');
         if let Some(summary) = &report.summary {
             out.push_str(&format_summary(summary));

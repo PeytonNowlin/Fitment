@@ -13,6 +13,7 @@ struct SarifLog {
 #[derive(Serialize)]
 struct SarifRun {
     tool: SarifTool,
+    properties: serde_json::Value,
     results: Vec<SarifResult>,
 }
 
@@ -133,10 +134,11 @@ pub fn format_sarif(report: &ValidationReport) -> anyhow::Result<String> {
                 driver: SarifDriver {
                     name: report.tool.clone(),
                     version: report.version.clone(),
-                    information_uri: "https://github.com/fitment-validator/fitment".to_string(),
+                    information_uri: "https://github.com/PeytonNowlin/Fitment".to_string(),
                     rules,
                 },
             },
+            properties: serde_json::json!({"coverage":report.coverage}),
             results,
         }],
     };

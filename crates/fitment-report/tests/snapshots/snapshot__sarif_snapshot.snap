@@ -11,7 +11,7 @@ expression: "format_validation(OutputFormat::Sarif, &report).unwrap()"
         "driver": {
           "name": "Fitment",
           "version": "0.1.0",
-          "information_uri": "https://github.com/fitment-validator/fitment",
+          "information_uri": "https://github.com/PeytonNowlin/Fitment",
           "rules": [
             {
               "id": "FIT001",
@@ -19,12 +19,34 @@ expression: "format_validation(OutputFormat::Sarif, &report).unwrap()"
               "short_description": {
                 "text": "xsd-structure"
               },
-              "help_uri": "https://github.com/fitment-validator/fitment/blob/main/docs/cli.md#fit001",
+              "help_uri": "https://github.com/PeytonNowlin/Fitment/blob/main/docs/cli.md#fit001",
               "default_configuration": {
                 "level": "error"
               }
             }
           ]
+        }
+      },
+      "properties": {
+        "coverage": {
+          "checked": [
+            "FIT001",
+            "FIT002",
+            "FIT003",
+            "FIT004"
+          ],
+          "filtered": 0,
+          "input_version": "4.2",
+          "mode": "basic",
+          "rules_version": "4.2",
+          "skipped": [
+            "FIT005",
+            "FIT006",
+            "FIT007",
+            "FIT008"
+          ],
+          "stopped_early": false,
+          "suppressed": 0
         }
       },
       "results": [

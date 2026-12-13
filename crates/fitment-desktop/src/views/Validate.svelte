@@ -5,6 +5,7 @@
   let { settings, onvalidated } = $props();
 
   let file = $state("");
+  let mode = $state("basic");
   let running = $state(false);
 
   $effect(() => {
@@ -33,7 +34,8 @@
       summary = await invoke("run_validate", {
         req: {
           file,
-          refdb: settings.refdb_path,
+          mode,
+          refdb: mode === "enhanced" ? settings.refdb_path : null,
           severity: settings.severity,
           suppress: settings.suppress_path || null,
           threads: settings.threads,
@@ -57,9 +59,13 @@
       <button type="button" onclick={pickFile}>Browse…</button>
     </div>
   </label>
-  <p class="hint">
-    Severity: <strong>{settings.severity}</strong> · Refdb: <code>{settings.refdb_path}</code>
-  </p>
+  <label>
+    <span>Checks</span>
+    <select bind:value={mode}>
+      <option value="basic">Basic · Skip vehicle, part and qualifier ID checks</option>
+      <option value="enhanced">Enhanced · Include VCdb, PCdb and Qdb</option>
+    </select>
+  </label>
   <button class="primary" onclick={runValidate} disabled={running}>
     {running ? "Validating…" : "Run validation"}
   </button>

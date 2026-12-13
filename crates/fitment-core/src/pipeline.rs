@@ -11,6 +11,7 @@ use crate::summary::{
     build_summary, collapse_overlap_cluster, suppress_redundant_fit006, ValidationSummary,
 };
 use crate::suppress;
+use crate::{Coverage, Mode};
 use anyhow::Result;
 use fitment_refdb::RefDb;
 use rayon::prelude::*;
@@ -38,6 +39,7 @@ impl Default for ValidationOptions {
 }
 
 pub struct ValidationResult {
+    pub coverage: Coverage,
     pub findings: Vec<Finding>,
     pub app_count: usize,
     pub summary: ValidationSummary,
@@ -57,6 +59,9 @@ pub fn run_validation(
             .ok();
     }
 
+    if let Some(db) = &options.refdb {
+        db.require_complete()?;
+    }
     let doc = parser::parse_file(path)?;
     let app_count = doc.apps.len();
     let apps = &doc.apps;
@@ -68,7 +73,18 @@ pub fn run_validation(
         findings.extend(schema::validate_refdb_versions(&file, &doc, &meta));
     }
 
-    if !(options.fail_fast && findings.iter().any(|f| f.severity == Severity::Error)) {
+    let stopped = options.fail_fast && findings.iter().any(|f| f.severity == Severity::Error);
+    let mode = if options.refdb.is_some() {
+        Mode::Enhanced
+    } else {
+        Mode::Basic
+    };
+    let mut coverage = Coverage::new(
+        mode,
+        doc.aces_version.clone().or(doc.header.aces_version.clone()),
+        stopped,
+    );
+    if !stopped {
         let mut checks: Vec<Box<dyn Check>> = vec![
             Box::new(DuplicateCheck),
             Box::new(OverlapCheck),
@@ -102,10 +118,14 @@ pub fn run_validation(
     let suppressed_fit006 = suppress_redundant_fit006(&mut findings);
     let collapsed_overlap_cluster = collapse_overlap_cluster(&mut findings);
 
+    let total = findings.len();
     findings = suppress::apply_suppressions(findings, &options.suppressions);
+    coverage.suppressed = total - findings.len();
+    let remaining = findings.len();
 
     findings.retain(|f| f.severity.meets_threshold(options.severity_threshold));
 
+    coverage.filtered = remaining - findings.len();
     findings.sort_by(|a, b| {
         a.location
             .line
@@ -119,6 +139,7 @@ pub fn run_validation(
     let summary = build_summary(&findings, suppressed_fit006, collapsed_overlap_cluster);
 
     Ok(ValidationResult {
+        coverage,
         findings,
         app_count,
         summary,

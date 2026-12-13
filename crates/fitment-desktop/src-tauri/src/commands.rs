@@ -34,6 +34,8 @@ pub struct ImportRequest {
 
 #[derive(Debug, Deserialize)]
 pub struct ValidateRequest {
+    #[serde(default)]
+    pub mode: fitment_core::Mode,
     pub file: String,
     pub refdb: Option<String>,
     pub severity: String,
@@ -132,6 +134,7 @@ pub async fn run_validate(
 
     let result = tauri::async_runtime::spawn_blocking(move || {
         validate(ValidateParams {
+            mode: req.mode,
             file,
             refdb,
             severity,

@@ -5,6 +5,8 @@ expression: "format_validation(OutputFormat::Human, &report).unwrap()"
 [1mFitment[0m v0.1.0 — ACES 4.2
 File: catalog.xml (1 apps)
 
+Basic · input ACES 4.2 · rules 4.2
+Structure, duplicates and overlaps checked. Vehicle, part and qualifier IDs were not checked.
 [31merror[39m [1mFIT001[0m [2mline 10:4, app 42[0m — App requires BaseVehicle
 
 1 errors, 0 warnings (1 total)

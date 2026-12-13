@@ -21,6 +21,9 @@ enum Commands {
     /// Validate an ACES XML file
     Validate {
         file: PathBuf,
+        /// Basic skips all reference access. Supplying --refdb alone selects Enhanced.
+        #[arg(long, value_parser = ["basic", "enhanced"])]
+        mode: Option<String>,
         #[arg(long)]
         refdb: Option<PathBuf>,
         #[arg(long, default_value = "human")]
@@ -79,6 +82,7 @@ fn main() -> Result<ExitCode> {
     match cli.command {
         Commands::Validate {
             file,
+            mode,
             refdb,
             format,
             severity,
@@ -88,6 +92,12 @@ fn main() -> Result<ExitCode> {
             summary,
         } => cmd_validate(ValidateCommand {
             params: ValidateParams {
+                mode: match mode.as_deref() {
+                    Some("basic") => fitment_core::Mode::Basic,
+                    Some("enhanced") => fitment_core::Mode::Enhanced,
+                    _ if refdb.is_some() => fitment_core::Mode::Enhanced,
+                    _ => fitment_core::Mode::Basic,
+                },
                 file,
                 refdb,
                 severity,
@@ -129,6 +139,13 @@ fn cmd_validate(cmd: ValidateCommand) -> Result<ExitCode> {
         .iter()
         .any(|f| f.severity == Severity::Error);
 
+    if output_format == OutputFormat::Ndjson && report.findings.is_empty() {
+        eprintln!(
+            "{} · {}",
+            report.coverage.mode.label(),
+            report.coverage.description()
+        );
+    }
     print!("{}", format_report(&report, output_format)?);
 
     if has_errors {

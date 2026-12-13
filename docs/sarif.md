@@ -44,3 +44,10 @@ navigation; the line/column fields are kept for SARIF schema conformance only.
 ## Stability
 
 The SARIF envelope and rule IDs are stable for v0.1. Adding fields is non-breaking; renaming rule IDs is breaking and requires a major version bump.
+
+## Coverage
+
+The run's `properties.coverage` identifies the selected mode, input ACES version,
+rules version, checked and skipped rule IDs, and counts hidden by suppression
+or severity. A fail-fast run sets `stopped_early` and lists only FIT001 as checked.
+The original CLI format retains its snake_case keys for existing consumers.

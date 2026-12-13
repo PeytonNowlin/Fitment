@@ -279,6 +279,15 @@ fn generate_refdb_mini(dir: &std::path::Path) -> Result<()> {
         dir.join("vcdb/Vehicle.txt"),
         "VehicleID|BaseVehicleID|SubmodelID|RegionID\n1|1001|5|1\n",
     )?;
+    fs::write(dir.join("vcdb/EngineConfig.txt"),"EngineConfigID|EngineDesignationID|EngineVINID|ValvesID|EngineBaseID|FuelTypeID|AspirationID|CylinderHeadTypeID|EngineVersionID\n1|1|1|1|200|1|1|1|1\n")?;
+    fs::write(
+        dir.join("vcdb/VehicleToEngineConfig.txt"),
+        "VehicleID|EngineConfigID\n1|1\n",
+    )?;
+    fs::write(
+        dir.join("vcdb/VehicleToTransmission.txt"),
+        "VehicleID|TransmissionID\n1|300\n",
+    )?;
     fs::write(
         dir.join("pcdb/Parts.txt"),
         "PartTerminologyID|PartTerminologyName|PartsDescriptionID|RevDate\n500|Brake Pad|1|01/01/2020\n",

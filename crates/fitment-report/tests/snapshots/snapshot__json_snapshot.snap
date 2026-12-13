@@ -3,6 +3,26 @@ source: crates/fitment-report/tests/snapshot.rs
 expression: "format_validation(OutputFormat::Json, &report).unwrap()"
 ---
 {
+  "coverage": {
+    "mode": "basic",
+    "input_version": "4.2",
+    "rules_version": "4.2",
+    "checked": [
+      "FIT001",
+      "FIT002",
+      "FIT003",
+      "FIT004"
+    ],
+    "skipped": [
+      "FIT005",
+      "FIT006",
+      "FIT007",
+      "FIT008"
+    ],
+    "stopped_early": false,
+    "suppressed": 0,
+    "filtered": 0
+  },
   "tool": "Fitment",
   "version": "0.1.0",
   "aces_version": "4.2",

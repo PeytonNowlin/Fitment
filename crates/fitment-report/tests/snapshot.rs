@@ -5,6 +5,7 @@ use fitment_report::{format_validation, OutputFormat, ValidationReport};
 
 fn sample_report() -> ValidationReport {
     ValidationReport {
+        coverage: fitment_core::Coverage::new(fitment_core::Mode::Basic, Some("4.2".into()), false),
         tool: "Fitment".into(),
         version: "0.1.0".into(),
         aces_version: "4.2".into(),

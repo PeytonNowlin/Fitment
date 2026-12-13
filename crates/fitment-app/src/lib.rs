@@ -18,6 +18,8 @@ pub const TOOL_NAME: &str = "Fitment";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ValidateParams {
+    #[serde(default)]
+    pub mode: fitment_core::Mode,
     pub file: PathBuf,
     pub refdb: Option<PathBuf>,
     pub severity: String,
@@ -67,10 +69,12 @@ pub fn validate(params: ValidateParams) -> Result<ValidationResult> {
     } else {
         Vec::new()
     };
-    let refdb_handle = if let Some(path) = &params.refdb {
-        Some(Arc::new(RefDb::open(path)?))
-    } else {
-        None
+    let refdb_handle = match params.mode {
+        fitment_core::Mode::Basic => None,
+        fitment_core::Mode::Enhanced => {
+            let path = params.refdb.as_ref().context("Enhanced requires Vehicles (VCdb), Parts (PCdb) and Qualifiers (Qdb). Set up Enhanced or run Basic instead.")?;
+            Some(Arc::new(RefDb::open_read_only(path)?))
+        }
     };
     run_validation(
         &params.file,
@@ -90,6 +94,7 @@ pub fn build_report(
     include_summary: bool,
 ) -> ValidationReport {
     ValidationReport {
+        coverage: result.coverage,
         tool: TOOL_NAME.to_string(),
         version: VERSION.to_string(),
         aces_version: ACES_VERSION.to_string(),
@@ -181,7 +186,7 @@ pub fn import_refdb(paths: ImportPaths) -> Result<()> {
 }
 
 pub fn refdb_stats(path: &Path) -> Result<RefdbStats> {
-    let db = RefDb::open(path)?;
+    let db = RefDb::open_read_only(path)?;
     let meta = db.meta()?;
     let base_vehicles = db.count_table("base_vehicle").ok();
     let part_types = db.count_table("part_type").ok();

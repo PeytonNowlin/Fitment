@@ -3,7 +3,9 @@
 mod import;
 mod lookup;
 mod query;
+mod readiness;
 mod schema;
+pub use readiness::{Dataset, DatasetInfo};
 
 pub use import::{import_pcdb, import_qdb, import_vcdb};
 pub use lookup::RefDbLookup;
@@ -26,6 +28,24 @@ impl RefDb {
         let conn =
             Connection::open(path).with_context(|| format!("opening refdb {}", path.display()))?;
         init_schema(&conn)?;
+        Ok(Self {
+            conn: Mutex::new(conn),
+            path: Some(path.display().to_string()),
+        })
+    }
+
+    /// Validation must never create, initialize or migrate the user's database.
+    pub fn open_read_only(path: impl AsRef<Path>) -> Result<Self> {
+        let path = path.as_ref();
+        anyhow::ensure!(
+            path.is_file(),
+            "The saved reference set is missing. Set up Enhanced or run Basic instead."
+        );
+        let config = duckdb::Config::default()
+            .access_mode(duckdb::AccessMode::ReadOnly)?
+            .enable_external_access(false)?;
+        let conn = Connection::open_with_flags(path, config)
+            .context("Cannot read the reference set. Set up Enhanced or run Basic instead.")?;
         Ok(Self {
             conn: Mutex::new(conn),
             path: Some(path.display().to_string()),

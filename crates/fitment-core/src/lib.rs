@@ -2,6 +2,8 @@
 
 pub mod check;
 pub mod checks;
+pub mod coverage;
+pub use coverage::{Coverage, Mode};
 pub mod diff;
 pub mod finding;
 pub mod model;

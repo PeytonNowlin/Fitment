@@ -43,7 +43,7 @@ impl RuleId {
 
     pub fn help_uri(&self) -> String {
         format!(
-            "https://github.com/fitment-validator/fitment/blob/main/docs/cli.md#{}",
+            "https://github.com/PeytonNowlin/Fitment/blob/main/docs/cli.md#{}",
             self.0.to_lowercase()
         )
     }

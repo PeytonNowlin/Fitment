@@ -5,11 +5,12 @@
 Validate an ACES 4.2 XML file.
 
 ```bash
-fitment validate catalog.xml [--refdb PATH] [--format FORMAT] [--severity LEVEL] [--suppress FILE] [--threads N] [--summary]
+fitment validate catalog.xml [--mode basic|enhanced] [--refdb PATH] [--format FORMAT] [--severity LEVEL] [--suppress FILE] [--threads N] [--summary]
 ```
 
 | Flag | Default | Description |
 |------|---------|-------------|
+| `--mode` | Basic | Basic never opens a database. Enhanced requires a complete set of all three datasets. Supplying `--refdb` alone explicitly selects Enhanced. |
 | `--refdb` | — | DuckDB reference database (VCdb/PCdb/Qdb) |
 | `--format` | `human` | `human`, `json`, `ndjson`, or `sarif` |
 | `--severity` | `warning` | Minimum severity: `error`, `warning`, `info`, `all` |
@@ -33,17 +34,25 @@ Exit code `1` when any error-severity finding remains after suppression.
 | FIT007 | pcdb-parttype-position | error |
 | FIT008 | qdb-qualifier | error |
 
+<a id="fit001"></a>
+
 ### FIT001 — xsd-structure
 
 Structural validation: required elements, `ACESVersion`, `App` action codes, footer `RecordCount` sanity, unknown XML elements/attributes, header consistency, and refdb version-date hints when `--refdb` is set. ACES 4.2 is canonical; 4.0 and 4.1 are accepted with a warning, since Fitment rules were authored against 4.2.
+
+<a id="fit002"></a>
 
 ### FIT002 — duplicate-app
 
 Exact duplicate application records.
 
+<a id="fit003"></a>
+
 ### FIT003 — overlap
 
 Same part on the same base vehicle and part type appears more than once.
+
+<a id="fit004"></a>
 
 ### FIT004 — cnc-overlap
 
@@ -53,9 +62,13 @@ Configuration Notes Conflict: overlapping apps with the same qualifier set.
 
 FIT002 ⊂ FIT004 ⊂ FIT003 by definition: every duplicate is also a CNC overlap and an overlap. Fitment collapses each cluster into the single most specific finding per app id (FIT002 > FIT004 > FIT003) and attaches the suppressed rule ids under `details.also_triggers`. A single `.fitment-ignore` entry — for example `FIT002:app_id=123` — silences the entire cluster for that app. The collapse count appears in `summary.collapsed_overlap_cluster`.
 
+<a id="fit005"></a>
+
 ### FIT005 — vcdb-basevehicle
 
 `BaseVehicleId` must exist in imported VCdb.
+
+<a id="fit006"></a>
 
 ### FIT006 — vcdb-attributes
 
@@ -63,9 +76,13 @@ Vehicle attributes must match a valid VCdb vehicle row for the base vehicle.
 
 If FIT005 already failed for the same app, FIT006 is not reported (the base vehicle is missing, so attribute validation is skipped).
 
+<a id="fit007"></a>
+
 ### FIT007 — pcdb-parttype-position
 
 `PartTypeId` and `PositionId` must exist; position must be valid for the part type.
+
+<a id="fit008"></a>
 
 ### FIT008 — qdb-qualifier
 
@@ -123,3 +140,18 @@ editor jump to the issue. The human formatter prints `byte N` instead of
 FIT002
 FIT003:app_id=42
 ```
+
+## Actual coverage
+
+The JSON `coverage` object records the mode, input version, rules version,
+checked and skipped rules, and suppression and severity filtering counts.
+SARIF includes this information in the run properties. NDJSON retains one
+line per finding and adds coverage to each line. For a clean run it writes
+no rows and describes the coverage on stderr. Use JSON for a self-contained
+record of a clean check.
+
+Basic runs FIT001 through FIT004 on the XML alone. Even if a reference path
+is supplied, `--mode basic` never opens it. Enhanced adds FIT005 through FIT008
+only when the local set has usable vehicle and engine mappings, part and
+position mappings, and qualifiers. A missing or incomplete set fails setup
+before a catalog report is produced. No database is created during validation.

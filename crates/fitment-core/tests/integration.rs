@@ -256,3 +256,34 @@ fn empty_catalog_cannot_look_clean_when_the_header_is_valid() {
         .iter()
         .any(|f| f.severity == Severity::Error && f.message.contains("no applications")));
 }
+
+#[test]
+fn enhanced_rejects_every_incomplete_combination_before_id_checks() {
+    let mini = fixture("refdb-mini");
+    for mask in 0..=7 {
+        let db = RefDb::open_in_memory().unwrap();
+        if mask & 1 != 0 {
+            import_vcdb(&db, mini.join("vcdb")).unwrap();
+        }
+        if mask & 2 != 0 {
+            import_pcdb(&db, mini.join("pcdb")).unwrap();
+        }
+        if mask & 4 != 0 {
+            import_qdb(&db, mini.join("qdb")).unwrap();
+        }
+        let result = run_validation(
+            fixture("valid/minimal.xml"),
+            ValidationOptions {
+                refdb: Some(Arc::new(db)),
+                ..Default::default()
+            },
+        );
+        if mask == 7 {
+            let report = result.unwrap();
+            assert!(report.findings.is_empty());
+            assert_eq!(report.coverage.checked.len(), 8);
+        } else {
+            assert!(result.is_err(), "Enhanced ran with mask {mask}");
+        }
+    }
+}

@@ -35,6 +35,7 @@ impl OutputFormat {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ValidationReport {
+    pub coverage: fitment_core::Coverage,
     pub tool: String,
     pub version: String,
     pub aces_version: String,
@@ -53,7 +54,7 @@ pub fn format_validation(
     match format {
         OutputFormat::Human => Ok(format_human(report)),
         OutputFormat::Json => Ok(format_json(report)?),
-        OutputFormat::Ndjson => Ok(format_ndjson(&report.findings)?),
+        OutputFormat::Ndjson => json::ndjson(&report.findings, Some(&report.coverage)),
         OutputFormat::Sarif => Ok(format_sarif(report)?),
     }
 }
