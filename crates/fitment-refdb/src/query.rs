@@ -100,6 +100,11 @@ fn valid_engine_combo(
         params.push(id);
     }
 
+    if let Some(id) = attrs.get("transmission_id").and_then(|v| *v) {
+        sql.push_str(" AND EXISTS (SELECT 1 FROM vehicle_to_transmission t WHERE t.vehicle_id = v.vehicle_id AND t.transmission_id = ?)");
+        params.push(id);
+    }
+
     let engine_cols = [
         ("engine_base_id", "ec.engine_base_id"),
         ("engine_designation_id", "ec.engine_designation_id"),

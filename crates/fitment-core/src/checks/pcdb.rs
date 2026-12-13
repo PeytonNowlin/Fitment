@@ -26,6 +26,7 @@ impl Check for PcdbPartTypePositionCheck {
                         format!("PartTypeId {pt} not found in PCdb"),
                         location(file, app),
                     ));
+                    continue;
                 }
             }
             if let (Some(pt), Some(pos)) = (app.part_type_id, app.position_id) {

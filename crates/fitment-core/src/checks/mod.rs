@@ -10,6 +10,7 @@ mod vcdb;
 
 pub use cnc_overlap::CncOverlapCheck;
 pub use duplicate::DuplicateCheck;
+pub(crate) use overlap::CatalogIndex;
 pub use overlap::OverlapCheck;
 #[cfg(feature = "refdb")]
 pub use pcdb::PcdbPartTypePositionCheck;

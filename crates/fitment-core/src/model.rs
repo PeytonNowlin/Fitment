@@ -94,13 +94,13 @@ pub struct AppLocation {
     pub byte_offset: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq, Ord, PartialOrd)]
 pub struct QualifierRef {
     pub qualifier_id: u32,
     pub text: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq, Ord, PartialOrd)]
 pub struct NoteRef {
     pub note_id: Option<u32>,
     pub text: Option<String>,
@@ -127,7 +127,11 @@ impl App {
     }
 
     pub fn vehicle_attributes(&self) -> BTreeMap<&'static str, Option<u32>> {
-        BTreeMap::from([
+        BTreeMap::from(self.vehicle_fields())
+    }
+
+    pub(crate) fn vehicle_fields(&self) -> [(&'static str, Option<u32>); 26] {
+        [
             ("sub_model_id", self.sub_model_id),
             ("engine_base_id", self.engine_base_id),
             ("engine_vin_id", self.engine_vin_id),
@@ -160,7 +164,7 @@ impl App {
             ("rear_brake_type_id", self.rear_brake_type_id),
             ("mfr_body_code_id", self.mfr_body_code_id),
             ("region_id", self.region_id),
-        ])
+        ]
     }
 
     pub fn overlap_group_key(&self) -> Option<String> {

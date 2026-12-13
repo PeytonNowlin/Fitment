@@ -1,15 +1,13 @@
 use crate::check::Check;
 use crate::checks::{
-    CncOverlapCheck, DuplicateCheck, OverlapCheck, PcdbPartTypePositionCheck, QdbQualifierCheck,
-    VcdbAttributesCheck, VcdbBaseVehicleCheck,
+    CatalogIndex, PcdbPartTypePositionCheck, QdbQualifierCheck, VcdbAttributesCheck,
+    VcdbBaseVehicleCheck,
 };
 use crate::finding::Finding;
 use crate::parser;
 use crate::schema;
 use crate::severity::Severity;
-use crate::summary::{
-    build_summary, collapse_overlap_cluster, suppress_redundant_fit006, ValidationSummary,
-};
+use crate::summary::{build_summary, suppress_redundant_fit006, ValidationSummary};
 use crate::suppress;
 use crate::{Coverage, Mode};
 use anyhow::Result;
@@ -84,15 +82,15 @@ pub fn run_validation(
         doc.aces_version.clone().or(doc.header.aces_version.clone()),
         stopped,
     );
+    let mut index = CatalogIndex::default();
     if !stopped {
-        let mut checks: Vec<Box<dyn Check>> = vec![
-            Box::new(DuplicateCheck),
-            Box::new(OverlapCheck),
-            Box::new(CncOverlapCheck),
-        ];
+        index.check(&file, apps, &mut findings);
+        let mut checks: Vec<Box<dyn Check>> = Vec::new();
 
         if let Some(db) = options.refdb.clone() {
             let lookup = Arc::new(db.load_lookup()?);
+            anyhow::ensure!(lookup.has_transmissions() || !apps.iter().any(|app| app.transmission_id.is_some()),
+                "This catalog includes transmissions. Replace Vehicles with a set containing VehicleToTransmission.txt or run Basic instead.");
             checks.push(Box::new(VcdbBaseVehicleCheck {
                 lookup: lookup.clone(),
             }));
@@ -116,7 +114,7 @@ pub fn run_validation(
     }
 
     let suppressed_fit006 = suppress_redundant_fit006(&mut findings);
-    let collapsed_overlap_cluster = collapse_overlap_cluster(&mut findings);
+    let collapsed_overlap_cluster = index.collapsed;
 
     let total = findings.len();
     findings = suppress::apply_suppressions(findings, &options.suppressions);

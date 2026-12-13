@@ -13,10 +13,15 @@ pub struct ValidationSummary {
 }
 
 pub fn suppress_redundant_fit006(findings: &mut Vec<Finding>) -> usize {
-    let fit005_apps: HashSet<String> = findings
+    let fit005_apps: HashSet<(String, Option<u64>)> = findings
         .iter()
         .filter(|f| f.rule_id == RuleId::vcdb_basevehicle())
-        .filter_map(|f| f.location.app_id.clone())
+        .filter_map(|f| {
+            f.location
+                .app_id
+                .clone()
+                .map(|id| (id, f.location.byte_offset))
+        })
         .collect();
 
     let mut suppressed = 0;
@@ -27,7 +32,7 @@ pub fn suppress_redundant_fit006(findings: &mut Vec<Finding>) -> usize {
         let Some(app_id) = f.location.app_id.as_ref() else {
             return true;
         };
-        if fit005_apps.contains(app_id) {
+        if fit005_apps.contains(&(app_id.clone(), f.location.byte_offset)) {
             suppressed += 1;
             false
         } else {

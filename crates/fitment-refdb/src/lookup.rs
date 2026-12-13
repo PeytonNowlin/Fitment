@@ -16,12 +16,14 @@ pub struct RefDbLookup {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct VehicleRow {
+    vehicle_id: u32,
     sub_model_id: Option<u32>,
     region_id: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct EngineCombo {
+    vehicle_id: u32,
     sub_model_id: Option<u32>,
     region_id: Option<u32>,
     engine_base_id: Option<u32>,
@@ -99,13 +101,14 @@ impl RefDbLookup {
     }
 
     pub fn position_valid_for_part_type(&self, part_type_id: u32, position_id: u32) -> bool {
-        if self
-            .part_type_positions
-            .contains(&(part_type_id, position_id))
-        {
-            return true;
-        }
         self.positions.contains(&position_id)
+            && self
+                .part_type_positions
+                .contains(&(part_type_id, position_id))
+    }
+
+    pub fn has_transmissions(&self) -> bool {
+        !self.transmission_rows.is_empty()
     }
 
     pub fn qualifier_exists(&self, id: u32) -> bool {
@@ -143,9 +146,18 @@ impl RefDbLookup {
             let Some(combos) = self.engine_combos_by_bv.get(&base_vehicle_id) else {
                 return false;
             };
-            return combos
-                .iter()
-                .any(|combo| engine_combo_matches(combo, attrs));
+            return combos.iter().any(|combo| {
+                engine_combo_matches(combo, attrs)
+                    && match transmission_id {
+                        None => true,
+                        Some(id) => self
+                            .transmission_rows
+                            .get(&(base_vehicle_id, id))
+                            .is_some_and(|rows| {
+                                rows.iter().any(|r| r.vehicle_id == combo.vehicle_id)
+                            }),
+                    }
+            });
         }
 
         if let Some(tid) = transmission_id {
@@ -201,12 +213,13 @@ fn engine_combo_matches(combo: &EngineCombo, attrs: &BTreeMap<&str, Option<u32>>
 
 fn load_vehicle_rows(conn: &Connection) -> Result<HashMap<u32, Vec<VehicleRow>>> {
     let mut stmt =
-        conn.prepare("SELECT DISTINCT base_vehicle_id, sub_model_id, region_id FROM vehicle")?;
+        conn.prepare("SELECT base_vehicle_id, sub_model_id, region_id, vehicle_id FROM vehicle")?;
     let mut rows = stmt.query([])?;
     let mut map: HashMap<u32, Vec<VehicleRow>> = HashMap::new();
     while let Some(row) = rows.next()? {
         let bv: u32 = row.get(0)?;
         let entry = VehicleRow {
+            vehicle_id: row.get(3)?,
             sub_model_id: row.get(1)?,
             region_id: row.get(2)?,
         };
@@ -229,7 +242,8 @@ fn load_engine_combos(conn: &Connection) -> Result<HashMap<u32, Vec<EngineCombo>
             ec.fuel_type_id,
             ec.aspiration_id,
             ec.cylinder_head_type_id,
-            ec.engine_version_id
+            ec.engine_version_id,
+            v.vehicle_id
         FROM vehicle v
         INNER JOIN vehicle_to_engine_config vtec ON v.vehicle_id = vtec.vehicle_id
         INNER JOIN engine_config ec ON ec.engine_config_id = vtec.engine_config_id
@@ -240,6 +254,7 @@ fn load_engine_combos(conn: &Connection) -> Result<HashMap<u32, Vec<EngineCombo>
     while let Some(row) = rows.next()? {
         let bv: u32 = row.get(0)?;
         let combo = EngineCombo {
+            vehicle_id: row.get(11)?,
             sub_model_id: row.get(1)?,
             region_id: row.get(2)?,
             engine_base_id: row.get(3)?,
@@ -263,7 +278,8 @@ fn load_transmission_rows(conn: &Connection) -> Result<HashMap<(u32, u32), Vec<V
             v.base_vehicle_id,
             v.sub_model_id,
             v.region_id,
-            vtt.transmission_id
+            vtt.transmission_id,
+            v.vehicle_id
         FROM vehicle v
         INNER JOIN vehicle_to_transmission vtt ON v.vehicle_id = vtt.vehicle_id
         "#,
@@ -274,6 +290,7 @@ fn load_transmission_rows(conn: &Connection) -> Result<HashMap<(u32, u32), Vec<V
         let bv: u32 = row.get(0)?;
         let tid: u32 = row.get(3)?;
         let entry = VehicleRow {
+            vehicle_id: row.get(4)?,
             sub_model_id: row.get(1)?,
             region_id: row.get(2)?,
         };

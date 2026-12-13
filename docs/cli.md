@@ -44,23 +44,23 @@ Structural validation: required elements, `ACESVersion`, `App` action codes, foo
 
 ### FIT002 — duplicate-app
 
-Exact duplicate application records.
+The brand, part, action, base vehicle, part type, position, supported vehicle options, qualifiers (including text), quantity and notes match. The application IDs and source locations may differ. Unknown application elements prevent an exact match.
 
 <a id="fit003"></a>
 
 ### FIT003 — overlap
 
-Same part on the same base vehicle and part type appears more than once.
+Possible overlap between two applications for the same brand, part, action, base vehicle and part type. Distinct explicit positions or vehicle options are disjoint. A missing constraint can overlap a narrower application. Different qualifier IDs or text alone cannot prove a conflict or mutual exclusion. Review both records before changing anything.
 
 <a id="fit004"></a>
 
 ### FIT004 — cnc-overlap
 
-Configuration Notes Conflict: overlapping apps with the same qualifier set.
+The same supported fitment and qualifier scope has different quantities or notes. This flags the difference for review. The meaning of free text is never inferred.
 
 #### Cluster rollup
 
-FIT002 ⊂ FIT004 ⊂ FIT003 by definition: every duplicate is also a CNC overlap and an overlap. Fitment collapses each cluster into the single most specific finding per app id (FIT002 > FIT004 > FIT003) and attaches the suppressed rule ids under `details.also_triggers`. A single `.fitment-ignore` entry — for example `FIT002:app_id=123` — silences the entire cluster for that app. The collapse count appears in `summary.collapsed_overlap_cluster`.
+Fitment reports the most specific comparison per source record (FIT002 > FIT004 > FIT003). The original record ID, line, column and byte offset appear in the finding details. The existing `details.also_triggers` list identifies the broader checks folded into this finding. A single `.fitment-ignore` entry — for example `FIT002:app_id=123` — silences the entire cluster for that app. The collapse count appears in `summary.collapsed_overlap_cluster`.
 
 <a id="fit005"></a>
 
@@ -72,7 +72,7 @@ FIT002 ⊂ FIT004 ⊂ FIT003 by definition: every duplicate is also a CNC overla
 
 ### FIT006 — vcdb-attributes
 
-Vehicle attributes must match a valid VCdb vehicle row for the base vehicle.
+Supported submodel, region, engine and transmission constraints must match a common VCdb vehicle. Engine checks cover base, designation, VIN, valves, fuel type, aspiration, cylinder head type and version. A catalog containing Transmission IDs requires the optional transmission mapping. Other attribute IDs can distinguish overlap scopes but are outside the reference lookup.
 
 If FIT005 already failed for the same app, FIT006 is not reported (the base vehicle is missing, so attribute validation is skipped).
 
