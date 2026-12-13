@@ -20,6 +20,10 @@ and qualifiers. A version in a dated table name takes priority over the
 download name. Unknown and different releases are displayed separately.
 Missing reference data never produces a catalog full of invalid IDs.
 
+![Reference data setup with synthetic downloads, a date marked unknown and all three required datasets ready](images/reference-data.png)
+
+An unknown release date leaves the version comparison unverified. Check the dates shown before running Enhanced. **Replace** updates an individual dataset while keeping the entries marked **Saved**. **Disconnect** removes the link in settings. It leaves the database and source downloads in place.
+
 ## AutoCare ASCII layout (supported)
 
 Point `import-*` at the **extracted drop folder** (e.g. `AutoCare_VCdb_NA_LDMDHDPS_enUS_ASCII_20260129/`). Fitment discovers files by name, including dated prefixes such as `20260129_BaseVehicle.txt`.

@@ -6,13 +6,25 @@
 
 ![Fitment desktop preview with a choice of opening an XML file or trying the built-in sample, and Basic mode selected](docs/images/check-catalog.png)
 
-*Desktop preview in development. The CLI and desktop use the same Rust engine. Catalogs stay on the device.*
+*Desktop preview · The app and command line share a Rust engine. You can run Basic checks offline without reference downloads.*
 
 ## Try it with two applications
 
 An **application** links a part to a vehicle. The [example catalog](fixtures/examples/brake-pads.xml) has two applications. One is missing its vehicle. The [corrected file](fixtures/examples/brake-pads-corrected.xml) supplies it. Both files contain invented data, so you can try the workflow without an account or reference downloads.
 
-With stable Rust and a C++ toolchain installed, build the CLI from source. The first build also compiles DuckDB.
+### In the desktop app
+
+1. [Build and open Fitment](docs/desktop.md#build-the-app), keep **Basic** selected and choose **Try a sample**.
+2. The first issue opens automatically. **Copy issue** gives you the affected part, application, reason and next step. Use **Export → Save CSV** for the whole report.
+3. Choose **Check corrected sample**. One issue is resolved, and you can still inspect the original finding.
+
+![The missing vehicle issue for part BP-205 shows application 17, the XML line and a suggested fix](docs/images/review-issue.png)
+
+After the sample, drop your own XML file onto **Check catalog**. Fitment reads the original without changing it. Use **Check corrected file** to see resolved, remaining and new issues, or **Compare** to inspect changes to the applications themselves.
+
+### On the command line
+
+Build from source with stable Rust and a C++ toolchain. The first build also compiles DuckDB.
 
 ```sh
 git clone https://github.com/PeytonNowlin/Fitment.git
@@ -37,7 +49,7 @@ The corrected sample exits with status 0. A clean Basic check still leaves vehic
 | **Basic** · default | One ACES XML file | Required fields, record counts, duplicate applications, possible overlaps and differences in notes or quantities (FIT001–004) |
 | **Enhanced** | XML and a complete local reference set | Basic checks plus supported vehicle combinations, part types, positions and qualifier IDs (FIT005–008) |
 
-Basic never opens a reference database. Enhanced requires your own authorized **VCdb**, **PCdb** and **Qdb** data. Fitment stops if the set is unavailable or incomplete. [Set up local reference data](docs/refdb.md) and check the release dates before treating a missing ID as a catalog error.
+Basic never opens a reference database. Enhanced requires your own authorized **VCdb**, **PCdb** and **Qdb** data. Drop the three ASCII ZIPs into **Reference data** or choose their extracted folders. Fitment stops if the set is unavailable or incomplete. [Set up local reference data](docs/refdb.md) and check the release dates before treating a missing ID as a catalog error.
 
 Fitment targets a [documented subset of ACES 4.2](docs/cli.md#rule-ids). It can read 4.0 and 4.1 with a warning. An overlap calls for review because qualifiers can describe different vehicles. Passing these checks does not certify full schema compliance or physical compatibility.
 
