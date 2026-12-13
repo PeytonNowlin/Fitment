@@ -5,7 +5,9 @@ mod lookup;
 mod query;
 mod readiness;
 mod schema;
+mod setup;
 pub use readiness::{Dataset, DatasetInfo};
+pub use setup::{inspect_source, install_set, normalize_date, SourceInfo};
 
 pub use import::{import_pcdb, import_qdb, import_vcdb};
 pub use lookup::RefDbLookup;

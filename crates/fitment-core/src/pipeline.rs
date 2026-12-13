@@ -85,9 +85,12 @@ pub fn run_validation_with_progress(
     } else {
         Mode::Basic
     };
-    if let Some(db) = &options.refdb {
-        db.require_complete()?;
-    }
+    let data = options
+        .refdb
+        .as_ref()
+        .map(|db| db.require_complete())
+        .transpose()?
+        .unwrap_or_default();
 
     // Fail-fast is explicitly a structural preflight. Defer loading the reference
     // index and all catalog-wide work until that pass succeeds.
@@ -113,9 +116,8 @@ pub fn run_validation_with_progress(
     })?;
     count += doc.apps.len();
     findings.extend(schema::validate_envelope(&file, &doc, count));
-    if let Some(db) = &options.refdb {
-        findings.extend(schema::validate_refdb_versions(&file, &doc, &db.meta()?));
-    }
+    let references = crate::coverage::reference_dates(&doc.header, &data);
+    findings.extend(schema::reference_warnings(&file, &references));
 
     let mut stopped = false;
     if options.fail_fast {
@@ -141,6 +143,7 @@ pub fn run_validation_with_progress(
         doc.aces_version.take().or(doc.header.aces_version.take()),
         stopped,
     );
+    coverage.references = references;
     let collapsed = checks.catalog.collapsed;
     drop(doc);
     drop(checks);

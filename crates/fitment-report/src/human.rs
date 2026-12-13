@@ -25,6 +25,15 @@ pub fn format_human(report: &ValidationReport) -> String {
         coverage.rules_version,
         coverage.description()
     ));
+    for reference in &coverage.references {
+        out.push_str(&format!(
+            "{} · catalog {} · local {} ({})\n",
+            reference.label,
+            reference.catalog.as_deref().unwrap_or("unknown"),
+            reference.release.as_deref().unwrap_or("unknown"),
+            reference.status
+        ));
+    }
     if coverage.suppressed + coverage.filtered > 0 {
         out.push_str(&format!(
             "{} suppressed, {} hidden by severity\n",

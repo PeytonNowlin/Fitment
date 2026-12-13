@@ -2,6 +2,24 @@
 
 Fitment stores AutoCare VCdb, PCdb, and Qdb data in a local DuckDB file. **Fitment does not redistribute reference data.** Obtain ASCII drops from AutoCare and import them locally.
 
+## Connect data in the desktop app
+
+Choose **Reference data**, then select all three ASCII ZIP downloads together or
+add extracted folders. Each selection should contain one dataset. Fitment
+identifies tables inside nested folders, checks their headers and first rows,
+and ignores unrelated files. Import validates the complete set locally before
+making it active. The wizard reads stored and Deflate ZIP entries, up to 2 GiB per
+table, 10,000 entries per selection and six nested folder levels.
+
+A replacement reuses unchanged datasets only when you choose to keep them.
+The original downloads stay untouched. A failed import leaves the previous
+set intact. Disconnecting forgets the saved selection without deleting data.
+
+Enhanced needs usable vehicle and engine mappings, part and position pairs
+and qualifiers. A version in a dated table name takes priority over the
+download name. Unknown and different releases are displayed separately.
+Missing reference data never produces a catalog full of invalid IDs.
+
 ## AutoCare ASCII layout (supported)
 
 Point `import-*` at the **extracted drop folder** (e.g. `AutoCare_VCdb_NA_LDMDHDPS_enUS_ASCII_20260129/`). Fitment discovers files by name, including dated prefixes such as `20260129_BaseVehicle.txt`.
@@ -40,7 +58,6 @@ VCDB="/path/to/AutoCare_VCdb_NA_..._ASCII_YYYYMMDD"
 PCDB="/path/to/AutoCare_PCdb_enUS_ASCII_YYYYMMDD"
 QDB="/path/to/AutoCare_Qdb_enUS_ASCII_YYYYMMDD"
 
-rm -f "$REFDB"
 fitment import-vcdb "$VCDB" --to "$REFDB"
 fitment import-pcdb "$PCDB" --to "$REFDB"
 fitment import-qdb  "$QDB"  --to "$REFDB"
@@ -51,7 +68,7 @@ Keep `REFDB` and ASCII folders **outside** the git repository.
 
 ## Schema version
 
-The `meta` table records `schema_version` (currently `2`) and import paths.
+The `meta` table records `schema_version` (currently `2`) and dataset metadata. The desktop records release dates when available and omits temporary extraction paths.
 
 ## Mini fixtures
 

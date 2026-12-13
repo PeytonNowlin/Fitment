@@ -150,3 +150,37 @@ fn cancel_and_restart_keep_batch_boundaries_invisible() {
     assert_eq!(last.location.line, Some(10001));
     assert_eq!(last.part(), Some("TEST-0"));
 }
+
+#[test]
+fn release_dates_are_separate_from_reference_id_findings() {
+    use fitment_refdb::{install_set, RefDb};
+    use std::sync::Arc;
+    let dir = tempfile::tempdir().unwrap();
+    let database = dir.path().join("data.duckdb");
+    let vc = dir.path().join("VCdb_20260129");
+    let pc = dir.path().join("PCdb_20260228");
+    for (path, name) in [(&vc, "vcdb"), (&pc, "pcdb")] {
+        std::fs::create_dir(path).unwrap();
+        for row in std::fs::read_dir(fixture("refdb-mini").join(name)).unwrap() {
+            let item = row.unwrap();
+            std::fs::copy(item.path(), path.join(item.file_name())).unwrap();
+        }
+    }
+    install_set(&database, None, &[vc, pc, fixture("refdb-mini/qdb")]).unwrap();
+    let report = run_validation(
+        fixture("examples/brake-pads-corrected.xml"),
+        ValidationOptions {
+            refdb: Some(Arc::new(RefDb::open_read_only(database).unwrap())),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(report.coverage.references.len(), 3);
+    assert_eq!(report.coverage.references[0].status, "match");
+    assert_eq!(report.coverage.references[1].status, "mismatch");
+    assert_eq!(report.coverage.references[2].status, "unknown");
+    assert!(report
+        .findings
+        .iter()
+        .all(|f| f.severity != fitment_core::Severity::Error));
+}

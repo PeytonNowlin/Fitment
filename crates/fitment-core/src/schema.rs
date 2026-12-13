@@ -141,73 +141,24 @@ pub fn validate_refdb_versions(
     doc: &AcesDocument,
     meta: &BTreeMap<String, String>,
 ) -> Vec<Finding> {
-    let mut findings = Vec::new();
-    let loc = header_location(file);
-
-    check_refdb_date(
-        &mut findings,
-        &loc,
-        "VcdbVersionDate",
-        doc.header.vcdb_version_date.as_deref(),
-        meta.get("vcdb_imported").map(String::as_str),
-    );
-    check_refdb_date(
-        &mut findings,
-        &loc,
-        "PcdbVersionDate",
-        doc.header.pcdb_version_date.as_deref(),
-        meta.get("pcdb_imported").map(String::as_str),
-    );
-    check_refdb_date(
-        &mut findings,
-        &loc,
-        "QdbVersionDate",
-        doc.header.qdb_version_date.as_deref(),
-        meta.get("qdb_imported").map(String::as_str),
-    );
-
-    findings
+    let data = fitment_refdb::Dataset::ALL.map(|kind| fitment_refdb::DatasetInfo {
+        kind,
+        rows: 0,
+        release: kind.release(meta),
+    });
+    reference_warnings(file, &crate::coverage::reference_dates(&doc.header, &data))
 }
 
-fn check_refdb_date(
-    findings: &mut Vec<Finding>,
-    loc: &Location,
-    header_field: &str,
-    header_date: Option<&str>,
-    import_path: Option<&str>,
-) {
-    let Some(header_date) = header_date.filter(|s| !s.is_empty()) else {
-        return;
-    };
-    let Some(import_path) = import_path else {
-        return;
-    };
-    let Some(import_date) = extract_date_from_path(import_path) else {
-        return;
-    };
-    if normalize_date(header_date) != normalize_date(&import_date) {
-        findings.push(Finding::new(
-            RuleId::xsd_structure(),
-            Severity::Warning,
-            format!(
-                "Header {header_field} ({header_date}) does not match imported refdb date ({import_date})"
-            ),
-            loc.clone(),
-        ));
-    }
-}
-
-fn normalize_date(s: &str) -> String {
-    s.chars().filter(|c| c.is_ascii_digit()).collect()
-}
-
-fn extract_date_from_path(path: &str) -> Option<String> {
-    for segment in path.split(|c: char| !c.is_ascii_digit()) {
-        if segment.len() == 8 && segment.chars().all(|c| c.is_ascii_digit()) {
-            return Some(segment.to_string());
-        }
-    }
-    None
+pub(crate) fn reference_warnings(
+    file: &str,
+    dates: &[crate::coverage::ReferenceDate],
+) -> Vec<Finding> {
+    dates.iter().filter(|d| d.status=="mismatch").map(|d|Finding::new(
+        RuleId::xsd_structure(), Severity::Warning,
+        format!("{} release differs. Catalog {} · local {}. Check the release before changing IDs.",
+            d.label, d.catalog.as_deref().unwrap_or_default(),d.release.as_deref().unwrap_or_default()),
+        header_location(file),
+    )).collect()
 }
 
 fn header_location(file: &str) -> Location {
@@ -302,14 +253,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn normalize_date_strips_separators() {
-        assert_eq!(normalize_date("2026-01-29"), "20260129");
-        assert_eq!(normalize_date("20260129"), "20260129");
+    fn dates_must_be_real_calendar_days() {
+        assert_eq!(
+            fitment_refdb::normalize_date("2026-01-29"),
+            Some("2026-01-29".into())
+        );
+        assert_eq!(fitment_refdb::normalize_date("20260229"), None);
     }
 
     #[test]
     fn extract_date_from_autocare_path() {
         let path = "/data/AutoCare_VCdb_NA_LDMDHDPS_enUS_ASCII_20260129";
-        assert_eq!(extract_date_from_path(path), Some("20260129".into()));
+        let meta = BTreeMap::from([("vcdb_imported".to_string(), path.to_string())]);
+        assert_eq!(
+            fitment_refdb::Dataset::Vcdb.release(&meta),
+            Some("2026-01-29".into())
+        );
     }
 }

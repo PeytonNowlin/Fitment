@@ -16,5 +16,6 @@ serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
-[dev-dependencies]
 tempfile = "3.14"
+zip = { version = "6", default-features = false, features = ["deflate"] }
+time = "0.3"

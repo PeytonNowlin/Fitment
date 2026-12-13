@@ -42,6 +42,15 @@ impl Dataset {
         }
     }
 
+    pub fn release(self, meta: &std::collections::BTreeMap<String, String>) -> Option<String> {
+        if let Some(value) = meta.get(&format!("{}_release", self.key())) {
+            return crate::normalize_date(value);
+        }
+        // Pre-wizard imports may only have the original folder name. Ignore parent paths.
+        let path = meta.get(&format!("{}_imported", self.key()))?;
+        crate::setup::date_in_name(path.rsplit(['/', '\\']).next()?)
+    }
+
     fn row_table(self) -> &'static str {
         match self {
             Self::Vcdb => "base_vehicle",
@@ -51,7 +60,7 @@ impl Dataset {
     }
 
     // A nonempty table alone isn't sufficient. Mapping rows have to resolve.
-    fn usable(self) -> &'static str {
+    pub(crate) fn usable(self) -> &'static str {
         match self {
             Self::Vcdb => "SELECT 1 FROM base_vehicle b JOIN vehicle v USING(base_vehicle_id)
                 JOIN vehicle_to_engine_config l USING(vehicle_id) JOIN engine_config e USING(engine_config_id)
@@ -101,10 +110,7 @@ impl RefDb {
             }
             result.push(DatasetInfo {
                 kind,
-                release: meta
-                    .get(&format!("{}_release", kind.key()))
-                    .cloned()
-                    .filter(|s| !s.is_empty()),
+                release: kind.release(&meta),
                 rows: self.count_table(kind.row_table())?,
             });
         }

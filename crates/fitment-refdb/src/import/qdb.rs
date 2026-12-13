@@ -1,14 +1,13 @@
 use crate::import::ascii::{find_table_file, READ_CSV_OPTS};
-use crate::RefDb;
+use crate::{Dataset, RefDb};
 use anyhow::Result;
 use duckdb::Connection;
 use std::path::Path;
 
 pub fn import_qdb(db: &RefDb, dir: impl AsRef<Path>) -> Result<()> {
     let dir = dir.as_ref();
-    db.with_conn(|conn| {
+    super::replace(db, Dataset::Qdb, dir, |conn| {
         import_qualifiers(conn, &find_table_file(dir, "Qualifier.txt")?)?;
-        set_meta(conn, "qdb_imported", &dir.display().to_string())?;
         Ok(())
     })
 }
@@ -23,18 +22,10 @@ fn import_qualifiers(conn: &Connection, path: &Path) -> Result<()> {
             SELECT
                 CAST("QualifierID" AS INTEGER),
                 "QualifierText"
-            FROM read_csv('{path_str}', {READ_CSV_OPTS})
+            FROM read_csv(?, {READ_CSV_OPTS})
             "#
         ),
-        [],
-    )?;
-    Ok(())
-}
-
-fn set_meta(conn: &Connection, key: &str, value: &str) -> Result<()> {
-    conn.execute(
-        "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
-        [key, value],
+        [path_str.as_ref()],
     )?;
     Ok(())
 }

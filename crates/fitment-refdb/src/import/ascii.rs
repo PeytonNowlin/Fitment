@@ -2,14 +2,13 @@ use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
 
 pub const READ_CSV_OPTS: &str =
-    "delim = '|', header = true, strict_mode = false, ignore_errors = true";
+    "delim = '|', header = true, strict_mode = true, all_varchar = true";
 
 pub fn find_table_file(dir: &Path, name: &str) -> Result<PathBuf> {
-    let exact = dir.join(name);
-    if exact.is_file() {
-        return Ok(exact);
-    }
+    optional_table_file(dir, name)?.with_context(|| format!("Missing {name} in {}", dir.display()))
+}
 
+pub fn optional_table_file(dir: &Path, name: &str) -> Result<Option<PathBuf>> {
     let suffix = format!("_{name}");
     let mut matches = Vec::new();
     for entry in std::fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
@@ -27,11 +26,11 @@ pub fn find_table_file(dir: &Path, name: &str) -> Result<PathBuf> {
     }
 
     match matches.len() {
-        0 => bail!("no file named {name} or *{suffix} in {}", dir.display()),
-        1 => Ok(matches.remove(0)),
-        _ => {
-            matches.sort();
-            Ok(matches.remove(0))
-        }
+        0 => Ok(None),
+        1 => Ok(matches.pop()),
+        _ => bail!(
+            "Multiple copies of {name} in {}. Choose one release.",
+            dir.display()
+        ),
     }
 }
