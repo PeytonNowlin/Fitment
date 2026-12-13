@@ -374,3 +374,31 @@ fn an_invalid_exclusion_cannot_hide_a_whole_rule() {
     let report: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(report["coverage"]["suppressed"], 1);
 }
+
+#[test]
+fn progress_is_opt_in_and_never_pollutes_the_report() {
+    let path = fixture("examples/brake-pads.xml");
+    let args = ["validate", path.to_str().unwrap(), "--format", "ndjson"];
+    let quiet = run(&args);
+    assert!(quiet.stderr.is_empty());
+    let progress = run(&[&args[..], &["--progress"]].concat());
+    assert_eq!(exit_code(&progress), 1);
+    assert_eq!(progress.stdout, quiet.stdout);
+    let lines = String::from_utf8(progress.stderr).unwrap();
+    assert!(lines.starts_with("Preparing"), "{lines}");
+    assert!(lines.contains("Checking 2 applications"), "{lines}");
+    assert!(lines.contains("Organizing"), "{lines}");
+    let row: Value = serde_json::from_slice(&progress.stdout).unwrap();
+    assert_eq!(row["rule_id"], "FIT001");
+    assert_eq!(row["location"]["app_id"], "17");
+    assert_eq!(row["coverage"]["mode"], "basic");
+}
+
+#[test]
+fn redirected_human_reports_are_plain_text() {
+    let path = fixture("examples/brake-pads.xml");
+    let out = run(&["validate", path.to_str().unwrap(), "--summary"]);
+    assert_eq!(exit_code(&out), 1);
+    assert!(!out.stdout.contains(&0x1b));
+    assert!(stdout_str(&out).contains("FIT001"));
+}

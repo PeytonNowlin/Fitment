@@ -59,13 +59,13 @@ Fitment targets a [documented subset of ACES 4.2](docs/cli.md#rule-ids). It can 
 
 ```sh
 # Check a file with the local reference set and retain a structured report.
-fitment validate catalog.xml --mode enhanced --refdb data.duckdb --format json --summary > report.json
+fitment validate catalog.xml --mode enhanced --refdb data.duckdb --format json --summary --progress > report.json
 
 # Compare two exports, including repeated vehicle and position combinations.
 fitment diff previous.xml current.xml
 ```
 
-Install the command on your PATH with `cargo install --locked --path crates/fitment-cli`. [CLI options](docs/cli.md) include severity thresholds, rule exclusions and a structural preflight.
+Install the command on your PATH with `cargo install --locked --path crates/fitment-cli`. `--progress` shows the current stage and application count while keeping the report ready for other tools. [CLI options](docs/cli.md) include severity thresholds, rule exclusions and a structural preflight.
 
 | Audience | Format | Contents |
 | --- | --- | --- |

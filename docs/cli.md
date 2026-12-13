@@ -5,7 +5,7 @@
 Validate an ACES 4.2 XML file.
 
 ```bash
-fitment validate catalog.xml [--mode basic|enhanced] [--refdb PATH] [--format FORMAT] [--severity LEVEL] [--suppress FILE] [--threads N] [--summary]
+fitment validate catalog.xml [--mode basic|enhanced] [--refdb PATH] [--format FORMAT] [--severity LEVEL] [--suppress FILE] [--threads N] [--summary] [--progress] [--fail-fast]
 ```
 
 | Flag | Default | Description |
@@ -17,9 +17,12 @@ fitment validate catalog.xml [--mode basic|enhanced] [--refdb PATH] [--format FO
 | `--suppress` | — | `.fitment-ignore` suppression file |
 | `--threads` | — | Rayon thread pool size |
 | `--fail-fast` | off | Skip catalog and refdb checks when any error-severity finding exists |
-| `--summary` | off | Per-rule finding counts; JSON includes a `summary` object |
+| `--summary` | off | Per-rule finding counts in human and JSON output |
+| `--progress` | off | Print stage and application counts to standard error. Report data stays on standard output. |
 
-Exit code `1` when any error-severity finding remains after suppression.
+Use `fitment validate catalog.xml --progress --format ndjson > issues.ndjson` to watch a large run and keep one JSON object per finding. Fitment finishes the checks before writing reports, so a malformed file cannot yield a partial list. An empty NDJSON report has zero lines. In that case a short coverage note goes to standard error. Use JSON for a self-contained report even when the file is clean.
+
+Redirected text reports are plain text. Set `NO_COLOR` to disable color in the terminal. Exit code `1` can indicate either a validation error or a failure to run. For automated use, check for a complete parseable JSON report as well as the exit status. Invalid arguments exit with status `2`.
 
 ### Share an issue with a supplier
 

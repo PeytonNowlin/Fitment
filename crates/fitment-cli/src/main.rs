@@ -1,11 +1,13 @@
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use fitment_app::{
-    build_report, diff_files, format_diff, format_report, import_refdb, refdb_stats, validate,
+    build_report, diff_files, format_diff, import_refdb, refdb_stats, validate_with_progress,
     ImportPaths, ValidateParams, ACES_VERSION, VERSION,
 };
+use fitment_core::pipeline::Stage;
 use fitment_core::severity::Severity;
 use fitment_report::{format_diff_human, OutputFormat};
+use std::io::{BufWriter, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -40,6 +42,9 @@ enum Commands {
         /// Print per-rule counts (and suppressed redundant FIT006) after findings
         #[arg(long)]
         summary: bool,
+        /// Show stages and application counts on standard error
+        #[arg(long)]
+        progress: bool,
     },
     /// Net-change diff between two ACES files
     Diff {
@@ -75,6 +80,7 @@ enum Commands {
 
 fn main() -> Result<ExitCode> {
     tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .init();
 
@@ -90,6 +96,7 @@ fn main() -> Result<ExitCode> {
             threads,
             fail_fast,
             summary,
+            progress,
         } => cmd_validate(ValidateCommand {
             params: ValidateParams {
                 mode: match mode.as_deref() {
@@ -107,6 +114,7 @@ fn main() -> Result<ExitCode> {
             },
             format,
             summary,
+            progress,
         }),
         Commands::Diff { old, new, format } => cmd_diff(old, new, format),
         Commands::ImportVcdb { dir, to } => cmd_import(to, Some(dir), None, None),
@@ -120,6 +128,7 @@ struct ValidateCommand {
     params: ValidateParams,
     format: String,
     summary: bool,
+    progress: bool,
 }
 
 fn cmd_validate(cmd: ValidateCommand) -> Result<ExitCode> {
@@ -131,7 +140,27 @@ fn cmd_validate(cmd: ValidateCommand) -> Result<ExitCode> {
     })?;
 
     let file = cmd.params.file.clone();
-    let result = validate(cmd.params)?;
+    let mut previous = None;
+    let result = validate_with_progress(cmd.params, |p| {
+        let current = (p.stage, p.percent);
+        if !cmd.progress || previous == Some(current) {
+            return Ok(());
+        }
+        previous = Some(current);
+        match p.stage {
+            Stage::Preparing => eprintln!("Preparing catalog"),
+            Stage::References => eprintln!("Loading reference data"),
+            Stage::Checking => eprintln!(
+                "Checking {} applications ({}%)",
+                p.applications,
+                p.percent.unwrap_or_default()
+            ),
+            Stage::Organizing => {
+                eprintln!("Organizing findings for {} applications", p.applications)
+            }
+        }
+        Ok(())
+    })?;
 
     let report = build_report(&file, result, cmd.summary);
     let has_errors = report
@@ -146,11 +175,15 @@ fn cmd_validate(cmd: ValidateCommand) -> Result<ExitCode> {
             report.coverage.description()
         );
     }
-    if output_format == OutputFormat::Csv {
-        fitment_report::write_csv(&report, std::io::stdout().lock())?;
+    let stdout = std::io::stdout();
+    let color = stdout.is_terminal() && std::env::var_os("NO_COLOR").is_none();
+    let mut writer = BufWriter::new(stdout.lock());
+    if color && output_format == OutputFormat::Human {
+        fitment_report::write_human(&report, &mut writer, true)?;
     } else {
-        print!("{}", format_report(&report, output_format)?);
+        fitment_report::write_validation(output_format, &report, &mut writer)?;
     }
+    writer.flush()?;
 
     if has_errors {
         Ok(ExitCode::from(1))

@@ -50,29 +50,20 @@ const ENGINE_FIELDS: [&str; 8] = [
 ];
 
 pub fn load_lookup(conn: &Connection) -> Result<RefDbLookup> {
-    eprintln!("fitment: loading reference data into memory…");
-
     let base_vehicles = load_u32_column(conn, "SELECT base_vehicle_id FROM base_vehicle")?;
-    eprintln!("  base vehicles: {}", base_vehicles.len());
 
     let part_types = load_u32_column(conn, "SELECT part_type_id FROM part_type")?;
-    eprintln!("  part types: {}", part_types.len());
 
     let part_type_positions = load_u32_pairs(
         conn,
         "SELECT part_type_id, position_id FROM part_type_position",
     )?;
-    eprintln!("  part type/position pairs: {}", part_type_positions.len());
 
     let positions = load_u32_column(conn, "SELECT position_id FROM position")?;
-    eprintln!("  positions: {}", positions.len());
 
     let qualifiers = load_u32_column(conn, "SELECT qualifier_id FROM qualifier")?;
-    eprintln!("  qualifiers: {}", qualifiers.len());
 
     let vehicle_rows = load_vehicle_rows(conn)?;
-    let vehicle_combo_count: usize = vehicle_rows.values().map(Vec::len).sum();
-    eprintln!("  vehicle submodel/region combos: {vehicle_combo_count}");
 
     let has_engine_data = table_has_rows(conn, "engine_config")?;
     let engine_combos_by_bv = if has_engine_data {
@@ -80,16 +71,12 @@ pub fn load_lookup(conn: &Connection) -> Result<RefDbLookup> {
     } else {
         HashMap::new()
     };
-    let engine_combo_count: usize = engine_combos_by_bv.values().map(Vec::len).sum();
-    eprintln!("  engine combos: {engine_combo_count}");
 
     let transmission_rows = if table_has_rows(conn, "vehicle_to_transmission")? {
         load_transmission_rows(conn)?
     } else {
         HashMap::new()
     };
-    let transmission_combo_count: usize = transmission_rows.values().map(Vec::len).sum();
-    eprintln!("  transmission combos: {transmission_combo_count}");
 
     Ok(RefDbLookup {
         base_vehicles,

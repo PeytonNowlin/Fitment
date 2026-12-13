@@ -45,3 +45,39 @@ fn sarif_snapshot() {
     let report = sample_report();
     insta::assert_snapshot!(format_validation(OutputFormat::Sarif, &report).unwrap());
 }
+
+#[test]
+fn writing_a_report_propagates_io_errors_and_preserves_machine_output() {
+    use fitment_report::write_validation;
+    let mut report = sample_report();
+    report.findings.push(report.findings[0].clone());
+    report.finding_count = 2;
+    for format in [
+        OutputFormat::Json,
+        OutputFormat::Ndjson,
+        OutputFormat::Csv,
+        OutputFormat::Human,
+        OutputFormat::Sarif,
+    ] {
+        let mut buffer = Vec::new();
+        write_validation(format, &report, &mut buffer).unwrap();
+        if format != OutputFormat::Human {
+            assert_eq!(
+                buffer,
+                format_validation(format, &report).unwrap().as_bytes()
+            );
+        } else {
+            assert!(!buffer.contains(&0x1b));
+        }
+        let mut bytes = [0u8; 10];
+        assert!(write_validation(format, &report, &mut bytes[..]).is_err());
+    }
+    let rows = format_validation(OutputFormat::Ndjson, &report).unwrap();
+    assert_eq!(rows.lines().count(), report.finding_count);
+    for row in rows.lines() {
+        let value: serde_json::Value = serde_json::from_str(row).unwrap();
+        assert_eq!(value["coverage"]["mode"], "basic");
+        assert_eq!(value["location"]["line"], 10);
+        assert_eq!(value["location"]["byte_offset"], 512);
+    }
+}

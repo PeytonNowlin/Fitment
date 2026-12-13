@@ -6,13 +6,16 @@ pub fn format_json(report: &ValidationReport) -> anyhow::Result<String> {
 }
 
 pub fn format_ndjson(findings: &[Finding]) -> anyhow::Result<String> {
-    ndjson(findings, None)
+    let mut bytes = Vec::new();
+    write_ndjson(findings, None, &mut bytes)?;
+    Ok(String::from_utf8(bytes)?)
 }
 
-pub(crate) fn ndjson(
+pub(crate) fn write_ndjson(
     findings: &[Finding],
     coverage: Option<&fitment_core::Coverage>,
-) -> anyhow::Result<String> {
+    mut writer: impl std::io::Write,
+) -> anyhow::Result<()> {
     #[derive(serde::Serialize)]
     struct Row<'a> {
         #[serde(flatten)]
@@ -20,13 +23,9 @@ pub(crate) fn ndjson(
         #[serde(skip_serializing_if = "Option::is_none")]
         coverage: Option<&'a fitment_core::Coverage>,
     }
-    let mut out = String::new();
-    for f in findings {
-        out.push_str(&serde_json::to_string(&Row {
-            finding: f,
-            coverage,
-        })?);
-        out.push('\n');
+    for finding in findings {
+        serde_json::to_writer(&mut writer, &Row { finding, coverage })?;
+        writer.write_all(b"\n")?;
     }
-    Ok(out)
+    Ok(())
 }

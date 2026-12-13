@@ -5,84 +5,95 @@ use fitment_core::ValidationSummary;
 use owo_colors::OwoColorize;
 
 pub fn format_human(report: &ValidationReport) -> String {
-    let mut out = String::new();
-    out.push_str(&format!(
-        "{} v{} — ACES {}\n",
-        report.tool.bold(),
-        report.version,
-        report.aces_version
-    ));
-    out.push_str(&format!(
-        "File: {} ({} apps)\n\n",
-        report.file, report.app_count
-    ));
+    let mut bytes = Vec::new();
+    write_human(report, &mut bytes, true).expect("writing to a Vec cannot fail");
+    String::from_utf8(bytes).expect("formatted report is UTF-8")
+}
+
+pub fn write_human(
+    report: &ValidationReport,
+    mut out: impl std::io::Write,
+    color: bool,
+) -> std::io::Result<()> {
+    if color {
+        write!(out, "{}", report.tool.bold())?;
+    } else {
+        write!(out, "{}", report.tool)?;
+    }
+    writeln!(out, " v{} — ACES {}", report.version, report.aces_version)?;
+    writeln!(out, "File: {} ({} apps)\n", report.file, report.app_count)?;
 
     let coverage = &report.coverage;
-    out.push_str(&format!(
-        "{} · input ACES {} · rules {}\n{}\n",
+    writeln!(
+        out,
+        "{} · input ACES {} · rules {}\n{}",
         coverage.mode.label(),
         coverage.input_version.as_deref().unwrap_or("unknown"),
         coverage.rules_version,
         coverage.description()
-    ));
+    )?;
     for reference in &coverage.references {
-        out.push_str(&format!(
-            "{} · catalog {} · local {} ({})\n",
+        writeln!(
+            out,
+            "{} · catalog {} · local {} ({})",
             reference.label,
             reference.catalog.as_deref().unwrap_or("unknown"),
             reference.release.as_deref().unwrap_or("unknown"),
             reference.status
-        ));
+        )?;
     }
     if coverage.suppressed + coverage.filtered > 0 {
-        out.push_str(&format!(
-            "{} suppressed, {} hidden by severity\n",
+        writeln!(
+            out,
+            "{} suppressed, {} hidden by severity",
             coverage.suppressed, coverage.filtered
-        ));
+        )?;
     }
     if report.findings.is_empty() {
-        out.push_str(&"No findings to display.".green().to_string());
-        out.push('\n');
-        if let Some(summary) = &report.summary {
-            out.push_str(&format_summary(summary));
+        let message = "No findings to display.";
+        if color {
+            writeln!(out, "{}", message.green())?;
+        } else {
+            writeln!(out, "{message}")?;
         }
-        return out;
+    } else {
+        let mut errors = 0;
+        let mut warnings = 0;
+        for f in &report.findings {
+            errors += usize::from(f.severity == Severity::Error);
+            warnings += usize::from(f.severity == Severity::Warning);
+            let loc = format_location(&f.location);
+            if color {
+                match f.severity {
+                    Severity::Error => write!(out, "{}", "error".red())?,
+                    Severity::Warning => write!(out, "{}", "warning".yellow())?,
+                    Severity::Info => write!(out, "{}", "info".blue())?,
+                }
+                writeln!(
+                    out,
+                    " {} {} — {}",
+                    f.rule_id.0.bold(),
+                    loc.dimmed(),
+                    f.message
+                )?;
+            } else {
+                writeln!(
+                    out,
+                    "{} {} {} — {}",
+                    f.severity, f.rule_id.0, loc, f.message
+                )?;
+            }
+        }
+        writeln!(
+            out,
+            "\n{errors} errors, {warnings} warnings ({} total)",
+            report.finding_count
+        )?;
     }
-
-    for f in &report.findings {
-        let sev = match f.severity {
-            Severity::Error => "error".red().to_string(),
-            Severity::Warning => "warning".yellow().to_string(),
-            Severity::Info => "info".blue().to_string(),
-        };
-        let loc = format_location(&f.location);
-        out.push_str(&format!(
-            "{} {} {} — {}\n",
-            sev,
-            f.rule_id.0.bold(),
-            loc.dimmed(),
-            f.message
-        ));
-    }
-
-    let errors = report
-        .findings
-        .iter()
-        .filter(|f| f.severity == Severity::Error)
-        .count();
-    let warnings = report
-        .findings
-        .iter()
-        .filter(|f| f.severity == Severity::Warning)
-        .count();
-    out.push_str(&format!(
-        "\n{} errors, {} warnings ({} total)\n",
-        errors, warnings, report.finding_count
-    ));
     if let Some(summary) = &report.summary {
-        out.push_str(&format_summary(summary));
+        out.write_all(format_summary(summary).as_bytes())?;
     }
-    out
+    Ok(())
 }
 
 /// Render a [`Location`] for human-eyed output.

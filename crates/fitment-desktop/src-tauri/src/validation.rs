@@ -3,7 +3,7 @@ use crate::state::{AppSettings, Run};
 use anyhow::{ensure, Context, Result};
 use fitment_app::{build_report, review::Review, validate_with_progress, ValidateParams};
 use fitment_core::{coverage::ReferenceDate, pipeline::Progress, Mode};
-use fitment_report::{format_validation, OutputFormat};
+use fitment_report::{write_validation, OutputFormat};
 use serde::Deserialize;
 use std::fs::{self, File, Metadata};
 use std::io::{Read, Seek, SeekFrom};
@@ -229,12 +229,5 @@ pub fn export(saved: &Stored, format: &str, path: &Path) -> Result<()> {
         },
     )?;
     let report = &saved.review.report;
-    write_atomically(path, |w| {
-        match format {
-            OutputFormat::Csv => fitment_report::write_csv(report, w)?,
-            OutputFormat::Json => serde_json::to_writer_pretty(w, report)?,
-            _ => w.write_all(format_validation(format, report)?.as_bytes())?,
-        }
-        Ok(())
-    })
+    write_atomically(path, |w| write_validation(format, report, w))
 }
