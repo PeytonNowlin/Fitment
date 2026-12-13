@@ -1,286 +1,341 @@
 use crate::model::{AcesDocument, App, AppLocation, Header, NoteRef, ParseWarning, QualifierRef};
-use anyhow::{Context, Result};
-use quick_xml::events::Event;
+use anyhow::{bail, ensure, Context, Result};
+use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
-use std::fs;
+use std::fs::File;
+use std::io::{self, BufRead, BufReader, Read};
 use std::path::Path;
 
 pub fn parse_file(path: impl AsRef<Path>) -> Result<AcesDocument> {
     let path = path.as_ref();
-    let bytes = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-    parse_bytes(&bytes)
+    parse_stream(path, |_, _| Ok(()))
 }
 
 pub fn parse_bytes(bytes: &[u8]) -> Result<AcesDocument> {
-    let mut reader = Reader::from_reader(bytes);
-    reader.config_mut().trim_text(true);
+    read(bytes, false, |_, _| Ok(()))
+}
 
+/// Inspect only the header for the Enhanced release comparison. This is never a validation.
+pub fn read_header(path: &Path) -> Result<Header> {
+    Ok(read(BufReader::new(File::open(path)?), true, |_, _| Ok(()))?.header)
+}
+
+/// The visitor may drain completed applications. The partially read one lives in the parser.
+pub(crate) fn parse_stream(
+    path: &Path,
+    visit: impl FnMut(&mut AcesDocument, u64) -> Result<()>,
+) -> Result<AcesDocument> {
+    let file = File::open(path).with_context(|| format!("Cannot open {}", path.display()))?;
+    read(BufReader::with_capacity(128 * 1024, file), false, visit)
+}
+
+// Track the original byte stream, including indentation, comments, escaped text
+// and markup. quick-xml may consume a single '<' as lookahead after a text event.
+struct Source<R> {
+    input: R,
+    line: u32,
+    line_start: u64,
+    position: u64,
+}
+
+impl<R: BufRead> Read for Source<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let size = self.fill_buf()?.read(buf)?;
+        self.consume(size);
+        Ok(size)
+    }
+}
+
+impl<R: BufRead> BufRead for Source<R> {
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        self.input.fill_buf()
+    }
+
+    fn consume(&mut self, n: usize) {
+        if let Ok(bytes) = self.input.fill_buf() {
+            for (i, &b) in bytes.iter().take(n).enumerate() {
+                if b == b'\n' {
+                    self.line = self.line.saturating_add(1);
+                    self.line_start = self.position + i as u64 + 1;
+                }
+            }
+        }
+        self.position += n as u64;
+        self.input.consume(n);
+    }
+}
+
+fn read<R: BufRead>(
+    input: R,
+    header_only: bool,
+    mut visit: impl FnMut(&mut AcesDocument, u64) -> Result<()>,
+) -> Result<AcesDocument> {
+    let mut reader = Reader::from_reader(Source {
+        input,
+        line: 1,
+        line_start: 0,
+        position: 0,
+    });
+    reader.config_mut().expand_empty_elements = true;
+    reader.config_mut().check_comments = true;
     let mut doc = AcesDocument::default();
     let mut buf = Vec::new();
-    let mut in_header = false;
-    let mut in_app = false;
-    let mut in_footer = false;
-    let mut current_app: Option<App> = None;
-    let mut current_element = String::new();
-    let mut line: u32 = 1;
-    let mut column: u32 = 1;
-
+    let mut depth = 0usize;
+    let mut root = false;
+    let mut declared = false;
+    let mut section = String::new();
+    let mut field = String::new();
+    let mut text = String::new();
+    let mut app = App::default();
+    let mut last_visit = 0;
+    let mut seen_header = false;
+    let mut seen_footer = false;
+    let mut seen_app = false;
     loop {
+        let offset = reader.buffer_position();
+        let line = reader.get_ref().line;
+        let column = offset
+            .saturating_sub(reader.get_ref().line_start)
+            .saturating_add(1)
+            .min(u32::MAX as u64) as u32;
+        if offset - last_visit >= 256 * 1024 {
+            visit(&mut doc, offset)?;
+            last_visit = offset;
+        }
+        buf.clear();
         let event = reader
             .read_event_into(&mut buf)
-            .with_context(|| format!("XML parse error at line {line}"))?;
-
-        if let Event::Text(ref t) = event {
-            update_position_text(t, &mut line, &mut column);
-        }
-
+            .with_context(|| format!("Unable to read XML at line {line}"))?;
         match event {
             Event::Start(e) => {
-                let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
-                current_element = name.clone();
-                let offset = reader.buffer_position();
-                match name.as_str() {
-                    "ACES" => {
-                        if let Some(v) = attr_value(&e, b"version") {
-                            doc.aces_version = Some(v);
+                let raw = e.name();
+                let name = std::str::from_utf8(raw.as_ref()).context("Use a UTF-8 XML export")?;
+                ensure!(depth < 128, "XML nesting is too deep at line {line}.");
+                ensure!(valid_name(name), "Invalid XML element at line {line}.");
+                let attrs = attributes(&e).with_context(|| format!("Invalid XML attributes at line {line}"))?;
+                let attr = |key: &str| attrs.iter().find(|(k,_)| k == key).map(|(_,v)| v.as_str());
+                if depth == 0 {
+                    ensure!(!root && name == "ACES", "Choose one ACES XML catalog. Expected a single ACES root element at line {line}.");
+                    root = true;
+                    doc.aces_version = attr("version").map(str::to_owned);
+                } else if depth == 1 {
+                    section.clear();
+                    section.push_str(name);
+                    match name {
+                        "Header" => {
+                            ensure!(!seen_header && !seen_app && !seen_footer, "Unexpected Header at line {line}.");
+                            seen_header = true;
                         }
-                    }
-                    "Header" if !in_app && !in_footer => in_header = true,
-                    "Footer" if !in_header && !in_app => in_footer = true,
-                    "App" if !in_app => {
-                        in_app = true;
-                        let app_id = attr_value(&e, b"id").unwrap_or_default();
-                        let action = attr_value(&e, b"action");
-                        warn_unknown_app_attributes(
-                            &mut doc.parse_warnings,
-                            &e,
-                            &app_id,
-                            line,
-                            column,
-                            offset,
-                        );
-                        current_app = Some(App {
-                            app_id,
-                            action,
-                            qualifiers: Vec::new(),
-                            notes: Vec::new(),
-                            location: AppLocation {
-                                line,
-                                column,
-                                byte_offset: offset,
-                            },
-                            ..Default::default()
-                        });
-                    }
-                    "Qualifier" if in_app => {
-                        if let Some(app) = current_app.as_mut() {
-                            if let Some(id) = attr_value(&e, b"id").and_then(|s| s.parse().ok()) {
-                                app.qualifiers.push(QualifierRef {
-                                    qualifier_id: id,
-                                    text: None,
-                                });
-                            }
+                        "Footer" => {
+                            ensure!(!seen_footer, "Duplicate Footer at line {line}.");
+                            seen_footer = true;
                         }
-                    }
-                    "Note" if in_app => {
-                        if let Some(app) = current_app.as_mut() {
-                            app.notes.push(NoteRef {
-                                note_id: attr_value(&e, b"id").and_then(|s| s.parse().ok()),
-                                text: None,
-                            });
-                        }
-                    }
-                    tag if in_app && is_vehicle_attr(tag) => {
-                        if let Some(app) = current_app.as_mut() {
-                            if let Some(id) = attr_value(&e, b"id").and_then(|s| s.parse().ok()) {
-                                set_vehicle_attr(app, tag, id);
-                            }
-                        }
-                    }
-                    "PartType" | "Position" | "BaseVehicle" if in_app => {
-                        if let Some(app) = current_app.as_mut() {
-                            if let Some(id) = attr_value(&e, b"id").and_then(|s| s.parse().ok()) {
-                                match name.as_str() {
-                                    "BaseVehicle" => app.base_vehicle_id = Some(id),
-                                    "PartType" => app.part_type_id = Some(id),
-                                    "Position" => app.position_id = Some(id),
-                                    _ => {}
+                        "App" => {
+                            if header_only { return Ok(doc); }
+                            ensure!(!seen_footer, "Application after Footer at line {line}.");
+                            seen_app = true;
+                            app = App {
+                                app_id: attr("id").unwrap_or_default().trim().into(),
+                                action: attr("action").map(str::to_owned),
+                                location: AppLocation { line, column, byte_offset: offset },
+                                ..App::default()
+                            };
+                            for (key, _) in &attrs {
+                                if !matches!(key.as_str(), "id" | "action" | "ref") {
+                                    push_warning(&mut doc.parse_warnings, line, column, offset,
+                                        format!("Unexpected attribute '{key}' on <App>"), Some(app.app_id.clone()));
                                 }
                             }
                         }
+                        "ACES" => bail!("Nested ACES catalog at line {line}."),
+                        _ => push_warning(&mut doc.parse_warnings,line,column,offset,
+                            format!("Unexpected top-level element <{name}> under <ACES>"),None),
                     }
-                    tag if in_app && !is_known_app_element(tag) => {
-                        push_warning(
-                            &mut doc.parse_warnings,
-                            line,
-                            column,
-                            offset,
-                            format!("Unexpected element <{tag}> under <App>"),
-                            current_app.as_ref().map(|a| a.app_id.clone()),
-                        );
-                    }
-                    tag if in_header => {
-                        if !is_known_header_element(tag) {
-                            push_warning(
-                                &mut doc.parse_warnings,
-                                line,
-                                column,
-                                offset,
-                                format!("Unexpected element <{tag}> under <Header>"),
-                                None,
-                            );
-                        }
-                        set_header_field(&mut doc.header, tag, None);
-                    }
-                    tag if in_footer && tag != "RecordCount" => {
-                        push_warning(
-                            &mut doc.parse_warnings,
-                            line,
-                            column,
-                            offset,
-                            format!("Unexpected element <{tag}> under <Footer>"),
-                            None,
-                        );
-                    }
-                    tag if !in_header && !in_app && !in_footer => {
-                        push_warning(
-                            &mut doc.parse_warnings,
-                            line,
-                            column,
-                            offset,
-                            format!("Unexpected top-level element <{tag}> under <ACES>"),
-                            None,
-                        );
-                    }
-                    _ => {}
-                }
-            }
-            Event::Empty(e) => {
-                let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
-                let offset = reader.buffer_position();
-                if in_app {
-                    if let Some(app) = current_app.as_mut() {
-                        match name.as_str() {
-                            "Qualifier" => {
-                                if let Some(id) = attr_value(&e, b"id").and_then(|s| s.parse().ok())
-                                {
-                                    app.qualifiers.push(QualifierRef {
-                                        qualifier_id: id,
-                                        text: None,
-                                    });
-                                }
+                } else {
+                    ensure!(!matches!(name, "ACES" | "App" | "Header" | "Footer"), "Unexpected {name} at line {line}.");
+                    if depth == 2 {
+                        field.clear();
+                        field.push_str(name);
+                        text.clear();
+                        match section.as_str() {
+                            "App" => {
+                                begin_app_field(&mut app, name, &attrs, &mut field, &mut doc.parse_warnings);
                             }
-                            "Note" => {
-                                app.notes.push(NoteRef {
-                                    note_id: attr_value(&e, b"id").and_then(|s| s.parse().ok()),
-                                    text: None,
-                                });
-                            }
-                            _ => {
-                                if let Some(id) = attr_value(&e, b"id").and_then(|s| s.parse().ok())
-                                {
-                                    match name.as_str() {
-                                        "BaseVehicle" => app.base_vehicle_id = Some(id),
-                                        "PartType" => app.part_type_id = Some(id),
-                                        "Position" => app.position_id = Some(id),
-                                        tag if is_vehicle_attr(tag) => {
-                                            set_vehicle_attr(app, tag, id)
-                                        }
-                                        _ if is_known_app_element(&name) => {}
-                                        _ => push_warning(
-                                            &mut doc.parse_warnings,
-                                            line,
-                                            column,
-                                            offset,
-                                            format!("Unexpected element <{name}> under <App>"),
-                                            Some(app.app_id.clone()),
-                                        ),
-                                    }
-                                } else if !is_known_app_element(&name) {
-                                    push_warning(
-                                        &mut doc.parse_warnings,
-                                        line,
-                                        column,
-                                        offset,
-                                        format!("Unexpected element <{name}> under <App>"),
-                                        Some(app.app_id.clone()),
-                                    );
-                                }
-                            }
-                        }
-                    }
-                } else if in_header && !is_known_header_element(&name) {
-                    push_warning(
-                        &mut doc.parse_warnings,
-                        line,
-                        column,
-                        offset,
-                        format!("Unexpected element <{name}> under <Header>"),
-                        None,
-                    );
-                }
-            }
-            Event::Text(t) => {
-                let text = t.unescape().unwrap_or_default().into_owned();
-                if in_header {
-                    set_header_field(&mut doc.header, &current_element, Some(text));
-                } else if in_footer && current_element == "RecordCount" {
-                    if let Ok(count) = text.trim().parse::<u32>() {
-                        doc.footer.record_count = Some(count);
-                    } else {
-                        push_warning(
-                            &mut doc.parse_warnings,
-                            line,
-                            column,
-                            reader.buffer_position(),
-                            format!("Footer RecordCount is not a valid integer: '{text}'"),
-                            None,
-                        );
-                    }
-                } else if in_app {
-                    if let Some(app) = current_app.as_mut() {
-                        match current_element.as_str() {
-                            "Part" => app.part = Some(text),
-                            "BrandLabel" => app.brand_label = Some(text),
-                            "BrandAAIAID" => app.brand_aaia_id = Some(text),
-                            "Qualifier" => {
-                                if let Some(q) = app.qualifiers.last_mut() {
-                                    q.text = Some(text);
-                                }
-                            }
-                            "Note" => {
-                                if let Some(n) = app.notes.last_mut() {
-                                    n.text = Some(text);
-                                }
-                            }
+                            "Header" if !is_known_header_element(name) => push_warning(&mut doc.parse_warnings,line,column,offset,
+                                format!("Unexpected element <{name}> under <Header>"),None),
+                            "Footer" if name != "RecordCount" => push_warning(&mut doc.parse_warnings,line,column,offset,
+                                format!("Unexpected element <{name}> under <Footer>"),None),
                             _ => {}
                         }
                     }
                 }
+                depth += 1;
             }
-            Event::End(e) => {
-                let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
-                match name.as_str() {
-                    "Header" => in_header = false,
-                    "Footer" => in_footer = false,
-                    "App" => {
-                        in_app = false;
-                        if let Some(app) = current_app.take() {
-                            doc.apps.push(app);
+            Event::Text(t) => {
+                let value = t.unescape().with_context(||format!("Invalid XML text at line {line}"))?;
+                ensure!(!value.chars().any(invalid_xml_char) && !t.as_ref().windows(3).any(|w| w == b"]]>"), "Invalid XML text at line {line}.");
+                if depth >= 3 { text.push_str(&value); }
+                else { ensure!(value.trim().is_empty(), "Unexpected text outside a field at line {line}."); }
+            }
+            Event::CData(t) => {
+                ensure!(depth >= 3, "Unexpected CDATA at line {line}.");
+                let value = std::str::from_utf8(t.as_ref()).context("Use a UTF-8 XML export")?;
+                ensure!(!value.chars().any(invalid_xml_char), "Invalid XML text at line {line}.");
+                text.push_str(value);
+            }
+            Event::End(_) => {
+                depth = depth.checked_sub(1).context("Unexpected closing tag")?;
+                if depth == 2 {
+                    let value = text.trim();
+                    let nonempty = || (!value.is_empty()).then(|| value.to_owned());
+                    match section.as_str() {
+                        "Header" => set_header_field(&mut doc.header, &field, nonempty()),
+                        "Footer" if field == "RecordCount" => {
+                            doc.footer.record_count = value.parse().ok();
+                            if doc.footer.record_count.is_none() {
+                                push_warning(&mut doc.parse_warnings,line,column,offset,"Footer RecordCount is not a valid integer".into(),None);
+                            }
                         }
+                        "App" => match field.as_str() {
+                            "Part" => app.part = nonempty(),
+                            "BrandLabel" => app.brand_label = nonempty(),
+                            "BrandAAIAID" => app.brand_aaia_id = nonempty(),
+                            "Qty" | "Quantity" => app.quantity = nonempty(),
+                            "Qualifier" | "Qual" => if let Some(q) = app.qualifiers.last_mut() { q.text = nonempty(); },
+                            "Note" => if let Some(n) = app.notes.last_mut() { n.text = nonempty(); },
+                            _ => {}
+                        },
+                        _ => {}
                     }
-                    _ => {}
+                } else if depth == 1 {
+                    if section == "Header" && header_only { return Ok(doc); }
+                    if section == "App" { doc.apps.push(std::mem::take(&mut app)); }
+                    section.clear();
                 }
-                current_element.clear();
             }
-            Event::Eof => break,
+            Event::Decl(d) => {
+                ensure!(!declared && !root && offset == 0, "Unexpected XML declaration at line {line}.");
+                d.version().context("Invalid XML declaration")?;
+                if let Some(encoding) = d.encoding() {
+                    let encoding = encoding?;
+                    ensure!(encoding.eq_ignore_ascii_case(b"utf-8") || encoding.eq_ignore_ascii_case(b"us-ascii"),
+                        "Export the catalog as UTF-8 XML and check it again.");
+                }
+                declared = true;
+            }
+            Event::DocType(_) => bail!("This catalog uses a document type declaration. Export plain ACES XML without a DTD."),
+            Event::Eof => {
+                ensure!(root, "The file is empty or has no ACES XML catalog.");
+                ensure!(depth == 0, "The XML ends unexpectedly at line {line}. Export the complete file and try again.");
+                break;
+            }
             _ => {}
         }
-
-        buf.clear();
     }
-
     Ok(doc)
+}
+
+fn begin_app_field(
+    app: &mut App,
+    name: &str,
+    attrs: &[(String, String)],
+    field: &mut String,
+    warnings: &mut Vec<ParseWarning>,
+) {
+    let attr = |key: &str| {
+        attrs
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.as_str())
+    };
+    let id = attr("id")
+        .and_then(|s| s.parse::<u32>().ok())
+        .filter(|&v| v > 0);
+    let needs_id = matches!(
+        name,
+        "BaseVehicle" | "PartType" | "PartTerminology" | "Position" | "Qualifier" | "Qual"
+    ) || is_vehicle_attr(name);
+    if needs_id && id.is_none() {
+        app.invalid_fields
+            .push(format!("{name} needs a positive numeric ID"));
+    }
+    if let Some(id) = id {
+        match name {
+            "BaseVehicle" => assign_id(&mut app.base_vehicle_id, id, name, &mut app.invalid_fields),
+            "PartType" | "PartTerminology" => {
+                assign_id(&mut app.part_type_id, id, name, &mut app.invalid_fields)
+            }
+            "Position" => assign_id(&mut app.position_id, id, name, &mut app.invalid_fields),
+            "Qual" | "Qualifier" => app.qualifiers.push(QualifierRef {
+                qualifier_id: id,
+                text: None,
+            }),
+            tag if is_vehicle_attr(tag) => set_vehicle_attr(app, tag, id),
+            _ => {}
+        }
+    }
+    match name {
+        "Part" => {
+            if app.part.is_some() {
+                app.invalid_fields.push("Part is repeated".into());
+            }
+            if let Some(brand) = attr("BrandAAIAID") {
+                app.brand_aaia_id = Some(brand.into());
+            }
+        }
+        "Note" => app.notes.push(NoteRef {
+            note_id: id,
+            text: None,
+        }),
+        "Qualifier" | "Qual" if id.is_none() => field.clear(),
+        _ if !is_known_app_element(name) => {
+            app.unrecognized = true;
+            push_warning(
+                warnings,
+                app.location.line,
+                app.location.column,
+                app.location.byte_offset,
+                format!("Unexpected element <{name}> under <App>"),
+                Some(app.app_id.clone()),
+            );
+        }
+        _ => {}
+    }
+}
+
+fn invalid_xml_char(c: char) -> bool {
+    (c < ' ' && !matches!(c, '\t' | '\r' | '\n')) || matches!(c, '\u{fffe}' | '\u{ffff}')
+}
+
+fn valid_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    matches!(chars.next(), Some(c) if c.is_alphabetic() || matches!(c,'_'|':'))
+        && chars.all(|c| c.is_alphanumeric() || matches!(c, '_' | ':' | '-' | '.'))
+}
+
+fn attributes(e: &BytesStart<'_>) -> Result<Vec<(String, String)>> {
+    e.attributes()
+        .map(|attr| {
+            let attr = attr?;
+            let key = std::str::from_utf8(attr.key.as_ref())?;
+            ensure!(
+                valid_name(key) && !attr.value.contains(&b'<'),
+                "Invalid attribute"
+            );
+            let value = attr.unescape_value()?;
+            ensure!(
+                !value.chars().any(invalid_xml_char),
+                "Invalid attribute value"
+            );
+            Ok((key.into(), value.into_owned()))
+        })
+        .collect()
+}
+
+fn assign_id(slot: &mut Option<u32>, value: u32, name: &str, invalid: &mut Vec<String>) {
+    if slot.replace(value).is_some() {
+        invalid.push(format!("{name} is repeated"));
+    }
 }
 
 fn push_warning(
@@ -300,29 +355,6 @@ fn push_warning(
     });
 }
 
-fn warn_unknown_app_attributes(
-    warnings: &mut Vec<ParseWarning>,
-    e: &quick_xml::events::BytesStart<'_>,
-    app_id: &str,
-    line: u32,
-    column: u32,
-    byte_offset: u64,
-) {
-    for attr in e.attributes().flatten() {
-        let key = String::from_utf8_lossy(attr.key.as_ref());
-        if key != "id" && key != "action" {
-            push_warning(
-                warnings,
-                line,
-                column,
-                byte_offset,
-                format!("Unexpected attribute '{key}' on <App>"),
-                Some(app_id.to_string()),
-            );
-        }
-    }
-}
-
 fn is_known_app_element(tag: &str) -> bool {
     matches!(
         tag,
@@ -336,6 +368,8 @@ fn is_known_app_element(tag: &str) -> bool {
             | "Note"
             | "MfrLabel"
             | "Quantity"
+            | "Qual"
+            | "Qty"
             | "Asset"
             | "Type"
             | "PartTerminology"
@@ -363,25 +397,17 @@ fn is_known_header_element(tag: &str) -> bool {
             | "BlankProgram"
             | "MapperVersion"
             | "MapperCompany"
+            | "SubmissionType"
+            | "MapperEmail"
+            | "MapperPhone"
+            | "MapperContact"
+            | "MapperPhoneExt"
+            | "SenderPhoneExt"
+            | "MfrCode"
+            | "DocFormNumber"
+            | "SubBrandAAIAID"
+            | "PartsApprovedFor"
     )
-}
-
-fn attr_value(e: &quick_xml::events::BytesStart<'_>, key: &[u8]) -> Option<String> {
-    e.attributes()
-        .filter_map(|a| a.ok())
-        .find(|a| a.key.as_ref() == key)
-        .and_then(|a| String::from_utf8(a.value.into_owned()).ok())
-}
-
-fn update_position_text(t: &quick_xml::events::BytesText<'_>, line: &mut u32, column: &mut u32) {
-    for ch in t.unescape().unwrap_or_default().chars() {
-        if ch == '\n' {
-            *line += 1;
-            *column = 1;
-        } else {
-            *column += 1;
-        }
-    }
 }
 
 fn is_vehicle_attr(tag: &str) -> bool {

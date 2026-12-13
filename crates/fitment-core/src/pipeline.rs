@@ -113,6 +113,9 @@ pub fn run_validation(
             .then_with(|| a.rule_id.0.cmp(&b.rule_id.0))
     });
 
+    for finding in &mut findings {
+        finding.associate(apps);
+    }
     let summary = build_summary(&findings, suppressed_fit006, collapsed_overlap_cluster);
 
     Ok(ValidationResult {

@@ -64,6 +64,14 @@ pub fn validate_document(file: &str, doc: &AcesDocument) -> Vec<Finding> {
         }
     }
 
+    if doc.apps.is_empty() {
+        findings.push(Finding::new(
+            RuleId::xsd_structure(),
+            Severity::Error,
+            "The catalog contains no applications. Export a file that includes vehicle fitment.",
+            header_loc.clone(),
+        ));
+    }
     if doc.header.company.as_deref().unwrap_or("").is_empty() {
         findings.push(Finding::new(
             RuleId::xsd_structure(),
@@ -205,6 +213,14 @@ fn validate_app(file: &str, app: &App) -> Vec<Finding> {
     let mut findings = Vec::new();
     let loc = || app_location(file, app);
 
+    for message in &app.invalid_fields {
+        findings.push(Finding::new(
+            RuleId::xsd_structure(),
+            Severity::Error,
+            message,
+            loc(),
+        ));
+    }
     if app.app_id.is_empty() {
         findings.push(Finding::new(
             RuleId::xsd_structure(),

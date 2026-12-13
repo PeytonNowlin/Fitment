@@ -195,3 +195,64 @@ fn fail_fast_skips_duplicate_check() {
         .iter()
         .any(|f| f.rule_id == RuleId::duplicate_app()));
 }
+
+#[test]
+fn broken_xml_never_completes_even_if_an_application_was_already_read() {
+    for input in [
+        "",
+        "<ACES version='4.2'><App id='1'>",
+        "<ACES></ACES><ACES/>",
+        "<ACES><App id='1'/></ACES>trailing",
+        "<ACES><App id='1' id='2'/></ACES>",
+        "<ACES><Header>&bad;</Header></ACES>",
+        "<data/>",
+        "<ACES><App><App/></App></ACES>",
+        "<ACES><App><Part>unescaped & company</Part></App></ACES>",
+    ] {
+        assert!(
+            parser::parse_bytes(input.as_bytes()).is_err(),
+            "accepted: {input}"
+        );
+    }
+}
+
+#[test]
+fn sample_and_its_correction_show_one_actionable_difference_at_the_real_source_location() {
+    let path = fixture("examples/brake-pads.xml");
+    let result = run_validation(&path, ValidationOptions::default()).unwrap();
+    assert_eq!(result.app_count, 2);
+    assert_eq!(result.findings.len(), 1, "{:?}", result.findings);
+    let issue = &result.findings[0];
+    assert_eq!(issue.location.app_id.as_deref(), Some("17"));
+    assert_eq!(issue.location.line, Some(23));
+    assert_eq!(issue.location.column, Some(3));
+    let xml = std::fs::read_to_string(&path).unwrap();
+    assert!(xml[issue.location.byte_offset.unwrap() as usize..]
+        .starts_with("<App action=\"A\" id=\"17\""));
+    assert_eq!(
+        issue.details.as_ref().and_then(|d| d["part"].as_str()),
+        Some("BP-205")
+    );
+    let single = xml.replace('\n', "");
+    let flat = parser::parse_bytes(single.as_bytes()).unwrap();
+    assert_eq!(flat.apps[1].location.line, 1);
+    assert_eq!(
+        flat.apps[1].location.column,
+        single.find("<App action=\"A\" id=\"17\"").unwrap() as u32 + 1
+    );
+    let fixed = run_validation(
+        fixture("examples/brake-pads-corrected.xml"),
+        ValidationOptions::default(),
+    )
+    .unwrap();
+    assert!(fixed.findings.is_empty());
+}
+
+#[test]
+fn empty_catalog_cannot_look_clean_when_the_header_is_valid() {
+    let doc = parser::parse_bytes(br#"<ACES version="4.2"><Header><Company>Demo</Company><TransferDate>2026-01-29</TransferDate></Header></ACES>"#).unwrap();
+    let findings = fitment_core::schema::validate_document("empty.xml", &doc);
+    assert!(findings
+        .iter()
+        .any(|f| f.severity == Severity::Error && f.message.contains("no applications")));
+}

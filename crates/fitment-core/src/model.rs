@@ -74,6 +74,12 @@ pub struct App {
     pub part_type_id: Option<u32>,
     pub position_id: Option<u32>,
     pub part: Option<String>,
+    #[serde(default)]
+    pub quantity: Option<String>,
+    #[serde(skip)]
+    pub invalid_fields: Vec<String>,
+    #[serde(skip)]
+    pub unrecognized: bool,
     pub brand_label: Option<String>,
     pub brand_aaia_id: Option<String>,
     pub qualifiers: Vec<QualifierRef>,

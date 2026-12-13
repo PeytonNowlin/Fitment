@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ACES version="4.2">
+  <Header>
+    <Company>Fitment Sample Parts</Company>
+    <SenderName>Sample Catalog Team</SenderName>
+    <SenderPhone>5550100</SenderPhone>
+    <TransferDate>2026-01-29</TransferDate>
+    <BrandAAIAID>TEST</BrandAAIAID>
+    <DocumentTitle>Brake pads • example catalog</DocumentTitle>
+    <EffectiveDate>2026-01-29</EffectiveDate>
+    <SubmissionType>FULL</SubmissionType>
+    <VcdbVersionDate>2026-01-29</VcdbVersionDate>
+    <QdbVersionDate>2026-01-29</QdbVersionDate>
+    <PcdbVersionDate>2026-01-29</PcdbVersionDate>
+  </Header>
+  <App action="A" id="16">
+    <BaseVehicle id="1001"/>
+    <Qty>1</Qty>
+    <PartType id="500"/>
+    <Position id="1"/>
+    <Part BrandAAIAID="TEST">BP-204</Part>
+  </App>
+  <App action="A" id="17">
+    <Qty>1</Qty>
+    <PartType id="500"/>
+    <Position id="1"/>
+    <Part BrandAAIAID="TEST">BP-205</Part>
+  </App>
+  <Footer><RecordCount>2</RecordCount></Footer>
+</ACES>

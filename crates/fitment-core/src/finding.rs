@@ -37,6 +37,32 @@ impl Finding {
         }
     }
 
+    pub fn part(&self) -> Option<&str> {
+        self.details.as_ref()?.get("part")?.as_str()
+    }
+
+    pub fn related_app(&self) -> Option<&str> {
+        let details = self.details.as_ref()?;
+        details
+            .get("related_app_id")
+            .or_else(|| details.get("duplicate_of"))?
+            .as_str()
+    }
+
+    pub(crate) fn associate(&mut self, apps: &[crate::model::App]) {
+        let Some(offset) = self.location.byte_offset else {
+            return;
+        };
+        let Ok(index) = apps.binary_search_by_key(&offset, |a| a.location.byte_offset) else {
+            return;
+        };
+        let app = &apps[index];
+        if let Some(part) = &app.part {
+            self.details.get_or_insert_with(|| serde_json::json!({}))["part"] =
+                part.as_str().into();
+        }
+    }
+
     pub fn with_details(mut self, details: serde_json::Value) -> Self {
         self.details = Some(details);
         self
