@@ -236,9 +236,11 @@ fn sample_and_its_correction_show_one_actionable_difference_at_the_real_source_l
     let single = xml.replace('\n', "");
     let flat = parser::parse_bytes(single.as_bytes()).unwrap();
     assert_eq!(flat.apps[1].location.line, 1);
+    let tag = single.find("<App action=\"A\" id=\"17\"").unwrap();
+    assert_eq!(flat.apps[1].location.byte_offset, tag as u64);
     assert_eq!(
         flat.apps[1].location.column,
-        single.find("<App action=\"A\" id=\"17\"").unwrap() as u32 + 1
+        single[..tag].chars().count() as u32 + 1
     );
     let fixed = run_validation(
         fixture("examples/brake-pads-corrected.xml"),
@@ -284,6 +286,37 @@ fn enhanced_rejects_every_incomplete_combination_before_id_checks() {
             assert_eq!(report.coverage.checked.len(), 8);
         } else {
             assert!(result.is_err(), "Enhanced ran with mask {mask}");
+        }
+    }
+}
+
+#[test]
+fn source_positions_point_at_the_real_bytes_and_unicode_columns() {
+    for prefix in ["", "\u{feff}"] {
+        for separator in ["", "\n", "\r", "\r\n"] {
+            let before = format!("{prefix}<?xml version='1.0' encoding='UTF-8'?><ACES version='4.2'><Header><Company>Café 🚚</Company></Header>{separator}  <!--é-->");
+            let xml = format!(
+                "{before}<App action='A' id='17'><Part BrandAAIAID='A&amp;B'>é</Part></App></ACES>"
+            );
+            let doc = parser::parse_bytes(xml.as_bytes()).unwrap();
+            let app = &doc.apps[0];
+            assert_eq!(app.brand_aaia_id.as_deref(), Some("A&B"));
+            assert_eq!(
+                app.location.byte_offset as usize,
+                before.len(),
+                "{before:?}"
+            );
+            assert_eq!(app.location.line, if separator.is_empty() { 1 } else { 2 });
+            let last_line = before
+                .trim_start_matches('\u{feff}')
+                .rsplit(['\r', '\n'])
+                .next()
+                .unwrap();
+            assert_eq!(
+                app.location.column as usize,
+                last_line.chars().count() + 1,
+                "{before:?}"
+            );
         }
     }
 }

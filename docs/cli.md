@@ -136,17 +136,17 @@ Every finding carries a `location` object with up to four fields:
 | Field | Meaning |
 |-------|---------|
 | `file` | Path of the validated XML file |
-| `line` | 1-based line number, counting `\n` characters in the source |
-| `column` | 1-based offset **within that line** (not within the file) |
-| `byte_offset` | Absolute byte position of the `<App ...>` start tag |
+| `line` | 1-based line number, counting LF, CRLF and CR as one line break each |
+| `column` | 1-based Unicode code point position within the line, excluding a leading UTF-8 byte order mark |
+| `byte_offset` | Zero-based byte position of the `<App ...>` start tag in the original file, including any UTF-8 byte order mark |
 | `app_id` | `id` attribute of the enclosing `<App>` |
 
 ACES exporters routinely emit the entire document on a single line. In that case
 `line` is always `1`, `column` is the offset into that one line (often in the
 hundreds of thousands), and `byte_offset` is the only locator that lets a text
-editor jump to the issue. The human formatter prints `byte N` instead of
-`line 1` for single-line files; SARIF consumers should prefer
-`region.byteOffset` over `startLine`/`startColumn` for the same reason.
+editor jump to the issue. The human formatter prints `byte N` for
+single-line files. The [legacy SARIF export](sarif.md) stores the byte
+position in `region.byte_offset`.
 
 ## Actual coverage
 

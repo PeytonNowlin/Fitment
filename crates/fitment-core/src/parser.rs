@@ -36,6 +36,8 @@ struct Source<R> {
     input: R,
     line: u32,
     line_start: u64,
+    continuation_bytes: u64,
+    previous_cr: bool,
     position: u64,
 }
 
@@ -55,10 +57,19 @@ impl<R: BufRead> BufRead for Source<R> {
     fn consume(&mut self, n: usize) {
         if let Ok(bytes) = self.input.fill_buf() {
             for (i, &b) in bytes.iter().take(n).enumerate() {
-                if b == b'\n' {
-                    self.line = self.line.saturating_add(1);
+                if matches!(b, b'\n' | b'\r') {
+                    // CRLF is a single line break, even across reader buffers.
+                    if b != b'\n' || !self.previous_cr {
+                        self.line = self.line.saturating_add(1);
+                    }
                     self.line_start = self.position + i as u64 + 1;
+                    self.continuation_bytes = 0;
+                } else if b & 0xc0 == 0x80 {
+                    // Columns count Unicode code points. Byte offsets still
+                    // refer to the original file used by the snippet reader.
+                    self.continuation_bytes += 1;
                 }
+                self.previous_cr = b == b'\r';
             }
         }
         self.position += n as u64;
@@ -67,15 +78,30 @@ impl<R: BufRead> BufRead for Source<R> {
 }
 
 fn read<R: BufRead>(
-    input: R,
+    mut input: R,
     header_only: bool,
     mut visit: impl FnMut(&mut AcesDocument, u64) -> Result<()>,
 ) -> Result<AcesDocument> {
+    // quick-xml omits a leading UTF-8 BOM from its event offsets. Account
+    // for it once, without treating it as a visible character in column 1.
+    let bom = b"\xef\xbb\xbf";
+    let start = if input.fill_buf()?.starts_with(bom) {
+        input.consume(bom.len());
+        ensure!(
+            !input.fill_buf()?.starts_with(bom),
+            "Repeated UTF-8 byte order mark."
+        );
+        bom.len() as u64
+    } else {
+        0
+    };
     let mut reader = Reader::from_reader(Source {
         input,
         line: 1,
-        line_start: 0,
-        position: 0,
+        line_start: start,
+        continuation_bytes: 0,
+        previous_cr: false,
+        position: start,
     });
     reader.config_mut().expand_empty_elements = true;
     reader.config_mut().check_comments = true;
@@ -95,10 +121,11 @@ fn read<R: BufRead>(
     let mut seen_part = false;
     let mut seen_qty = false;
     loop {
-        let offset = reader.buffer_position();
+        let offset = start + reader.buffer_position();
         let line = reader.get_ref().line;
         let column = offset
             .saturating_sub(reader.get_ref().line_start)
+            .saturating_sub(reader.get_ref().continuation_bytes)
             .saturating_add(1)
             .min(u32::MAX as u64) as u32;
         if offset - last_visit >= 256 * 1024 {
@@ -224,7 +251,7 @@ fn read<R: BufRead>(
                 }
             }
             Event::Decl(d) => {
-                ensure!(!declared && !root && offset == 0, "Unexpected XML declaration at line {line}.");
+                ensure!(!declared && !root && offset == start, "Unexpected XML declaration at line {line}.");
                 d.version().context("Invalid XML declaration")?;
                 if let Some(encoding) = d.encoding() {
                     let encoding = encoding?;
