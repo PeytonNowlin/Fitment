@@ -18,6 +18,12 @@ pub const SUPPORTED_ACES_VERSIONS: &[&str] = &["4.0", "4.1", "4.2"];
 pub const CANONICAL_ACES_VERSION: &str = "4.2";
 
 pub fn validate_document(file: &str, doc: &AcesDocument) -> Vec<Finding> {
+    let mut findings = validate_envelope(file, doc, doc.apps.len());
+    findings.extend(validate_batch(file, doc));
+    findings
+}
+
+pub(crate) fn validate_envelope(file: &str, doc: &AcesDocument, app_count: usize) -> Vec<Finding> {
     let mut findings = Vec::new();
 
     let version = doc
@@ -64,7 +70,7 @@ pub fn validate_document(file: &str, doc: &AcesDocument) -> Vec<Finding> {
         }
     }
 
-    if doc.apps.is_empty() {
+    if app_count == 0 {
         findings.push(Finding::new(
             RuleId::xsd_structure(),
             Severity::Error,
@@ -90,7 +96,7 @@ pub fn validate_document(file: &str, doc: &AcesDocument) -> Vec<Finding> {
     }
 
     if let Some(footer_count) = doc.footer.record_count {
-        let actual = doc.apps.len() as u32;
+        let actual = app_count as u32;
         if footer_count != actual {
             findings.push(Finding::new(
                 RuleId::xsd_structure(),
@@ -103,6 +109,11 @@ pub fn validate_document(file: &str, doc: &AcesDocument) -> Vec<Finding> {
         }
     }
 
+    findings
+}
+
+pub(crate) fn validate_batch(file: &str, doc: &AcesDocument) -> Vec<Finding> {
+    let mut findings = Vec::new();
     for warning in &doc.parse_warnings {
         findings.push(Finding::new(
             RuleId::xsd_structure(),

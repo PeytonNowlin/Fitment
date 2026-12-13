@@ -2,7 +2,9 @@ use anyhow::{bail, Context, Result};
 use fitment_core::diff::{diff_apps, DiffResult};
 use fitment_core::finding::Finding;
 use fitment_core::parser;
-use fitment_core::pipeline::{run_validation, ValidationOptions, ValidationResult};
+use fitment_core::pipeline::{
+    run_validation_with_progress, Progress, ValidationOptions, ValidationResult,
+};
 use fitment_core::severity::Severity;
 use fitment_core::suppress;
 use fitment_refdb::{import_pcdb, import_qdb, import_vcdb, RefDb};
@@ -63,6 +65,13 @@ pub fn parse_severity(s: &str) -> Result<Severity> {
 }
 
 pub fn validate(params: ValidateParams) -> Result<ValidationResult> {
+    validate_with_progress(params, |_| Ok(()))
+}
+
+pub fn validate_with_progress(
+    params: ValidateParams,
+    progress: impl FnMut(Progress) -> Result<()>,
+) -> Result<ValidationResult> {
     let threshold = parse_severity(&params.severity)?;
     let suppressions = if let Some(path) = &params.suppress {
         suppress::load_suppressions(path)?
@@ -76,7 +85,7 @@ pub fn validate(params: ValidateParams) -> Result<ValidationResult> {
             Some(Arc::new(RefDb::open_read_only(path)?))
         }
     };
-    run_validation(
+    run_validation_with_progress(
         &params.file,
         ValidationOptions {
             severity_threshold: threshold,
@@ -85,6 +94,7 @@ pub fn validate(params: ValidateParams) -> Result<ValidationResult> {
             threads: params.threads,
             fail_fast: params.fail_fast,
         },
+        progress,
     )
 }
 

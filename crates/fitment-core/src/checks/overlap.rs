@@ -105,7 +105,10 @@ impl CatalogIndex {
     pub fn check(&mut self, file: &str, apps: &[App], findings: &mut Vec<Finding>) {
         for app in apps {
             let Some(key) = Group::of(app) else { continue };
-            let group = self.groups.entry(key).or_default();
+            let group = self
+                .groups
+                .entry(key)
+                .or_insert_with(|| Vec::with_capacity(1));
             let current = Constraints::from(app);
             let mut exact = None;
             let mut conflict = None;

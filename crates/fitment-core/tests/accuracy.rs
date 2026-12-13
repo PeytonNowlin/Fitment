@@ -111,3 +111,42 @@ fn enhanced_checks_the_vehicle_configuration_part_pair_and_aces_qual_tag() {
         assert_eq!(rules, want, "{from} -> {to}");
     }
 }
+
+#[test]
+fn cancel_and_restart_keep_batch_boundaries_invisible() {
+    use fitment_core::pipeline::{run_validation_with_progress, Stage};
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("large.xml");
+    let mut xml = String::from("<ACES version='4.2'><Header><Company>Example</Company><TransferDate>2026-01-29</TransferDate></Header>\n");
+    for i in 0..10000 {
+        let part = if i == 9999 { 0 } else { i };
+        xml.push_str(&format!("<App action='A' id='{i}'><BaseVehicle id='1001'/><PartType id='500'/><Part>TEST-{part}</Part></App>\n"));
+    }
+    xml.push_str("<Footer><RecordCount>10000</RecordCount></Footer></ACES>");
+    std::fs::write(&file, xml).unwrap();
+    let mut events = Vec::new();
+    let cancelled = run_validation_with_progress(&file, ValidationOptions::default(), |event| {
+        events.push(event);
+        if event.applications > 0 {
+            anyhow::bail!("cancelled");
+        }
+        Ok(())
+    });
+    assert!(cancelled.is_err());
+    assert_eq!(events[0].stage, Stage::Preparing);
+    assert!(events.last().unwrap().applications < 10000);
+    let mut previous = 0;
+    let report = run_validation_with_progress(&file, ValidationOptions::default(), |event| {
+        assert!(event.applications >= previous);
+        previous = event.applications;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(previous, 10000);
+    assert_eq!(report.app_count, 10000);
+    assert_eq!(report.findings.len(), 1);
+    let last = &report.findings[0];
+    assert_eq!(last.related_app(), Some("0"));
+    assert_eq!(last.location.line, Some(10001));
+    assert_eq!(last.part(), Some("TEST-0"));
+}
