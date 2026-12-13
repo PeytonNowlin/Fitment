@@ -115,6 +115,12 @@ pub fn run_validation_with_progress(
         Ok(())
     })?;
     count += doc.apps.len();
+    // Short catalogs and the final partial batch never hit a streaming boundary.
+    progress(Progress {
+        stage: Stage::Checking,
+        applications: count,
+        percent: Some(99),
+    })?;
     findings.extend(schema::validate_envelope(&file, &doc, count));
     let references = crate::coverage::reference_dates(&doc.header, &data);
     findings.extend(schema::reference_warnings(&file, &references));

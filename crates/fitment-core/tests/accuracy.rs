@@ -202,3 +202,20 @@ fn repeated_single_value_constraints_cannot_silently_replace_existing_values() {
         );
     }
 }
+
+#[test]
+fn a_catalog_smaller_than_one_batch_still_reports_the_checking_stage() {
+    use fitment_core::pipeline::{run_validation_with_progress, Stage};
+    let mut seen = Vec::new();
+    run_validation_with_progress(
+        fixture("examples/brake-pads.xml"),
+        ValidationOptions::default(),
+        |p| {
+            seen.push((p.stage, p.applications));
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert!(seen.contains(&(Stage::Checking, 2)));
+    assert_eq!(seen.last(), Some(&(Stage::Organizing, 2)));
+}
