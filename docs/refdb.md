@@ -18,7 +18,7 @@ set intact. Disconnecting forgets the saved selection without deleting data.
 Enhanced needs usable vehicle and engine mappings, part and position pairs
 and qualifiers. A version in a dated table name takes priority over the
 download name. Unknown and different releases are displayed separately.
-Missing reference data never produces a catalog full of invalid IDs.
+Fitment checks the links between vehicles, engines, part types and positions when importing or reopening a set. A missing link stops Enhanced before it can produce misleading catalog errors. This detects broken relationships. It cannot establish whether a correctly linked release covers every market or vehicle in a catalog.
 
 ![Reference data setup with synthetic downloads, a date marked unknown and all three required datasets ready](images/reference-data.png)
 
@@ -26,7 +26,7 @@ An unknown release date leaves the version comparison unverified. Check the date
 
 ## AutoCare ASCII layout (supported)
 
-Point `import-*` at the **extracted drop folder** (e.g. `AutoCare_VCdb_NA_LDMDHDPS_enUS_ASCII_20260129/`). Fitment discovers files by name, including dated prefixes such as `20260129_BaseVehicle.txt`.
+Point `import-*` at the **extracted drop folder** (e.g. `AutoCare_VCdb_NA_LDMDHDPS_enUS_ASCII_20260129/`). Fitment recognizes filenames regardless of case, including dated prefixes such as `20260129_BaseVehicle.txt`. Both `YYYYMMDD` and `YYYY-MM-DD` are supported. The importer rejects mixed table dates within a dataset.
 
 ### VCdb
 

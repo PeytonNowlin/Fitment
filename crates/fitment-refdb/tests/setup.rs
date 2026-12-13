@@ -136,3 +136,127 @@ fn folders_with_undated_tables_do_not_infer_release_from_parent_path() {
     let complete = install_set(&output, None, &[mini("vcdb"), mini("qdb"), mini("pcdb")]).unwrap();
     assert!(complete.iter().all(|data| data.release.is_none()));
 }
+
+fn copy_drop(root: &Path, kind: &str) -> PathBuf {
+    let dir = root.join(kind);
+    fs::create_dir(&dir).unwrap();
+    for entry in fs::read_dir(mini(kind)).unwrap() {
+        let entry = entry.unwrap();
+        fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn reject_broken_links_even_when_other_rows_are_usable() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("working.duckdb");
+    let original = install_set(&path, None, &[mini("vcdb"), mini("pcdb"), mini("qdb")]).unwrap();
+    for (kind, file, extra) in [
+        ("vcdb", "Vehicle.txt", "2|8555|1|1"),
+        ("vcdb", "VehicleToEngineConfig.txt", "1|8555"),
+        ("vcdb", "VehicleToTransmission.txt", "8555|300"),
+        ("pcdb", "CodeMaster.txt", "2|1|1|500|8555|01/01/2020"),
+        ("pcdb", "CodeMaster.txt", "2|1|1|8555|1|01/01/2020"),
+    ] {
+        let replacement = tempfile::tempdir().unwrap();
+        let folder = copy_drop(replacement.path(), kind);
+        let mut table = fs::OpenOptions::new()
+            .append(true)
+            .open(folder.join(file))
+            .unwrap();
+        writeln!(table, "{extra}").unwrap();
+        let err = install_set(&path, Some(&path), &[folder]).expect_err(file);
+        assert!(format!("{err:#}").contains(file), "{err:#}");
+        assert_eq!(
+            RefDb::open_read_only(&path)
+                .unwrap()
+                .require_complete()
+                .unwrap(),
+            original
+        );
+    }
+    // Check legacy sets too, before any catalog rows are processed.
+    let db = RefDb::open(&path).unwrap();
+    db.with_conn(|conn| {
+        conn.execute("INSERT INTO vehicle_to_engine_config VALUES (1,8555)", [])?;
+        Ok(())
+    })
+    .unwrap();
+    assert!(db.require_complete().is_err());
+}
+
+#[test]
+fn vehicle_options_with_a_missing_configuration_cannot_silently_drop_rows() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = copy_drop(root.path(), "vcdb");
+    fs::write(
+        folder.join("VehicleToBedConfig.txt"),
+        "VehicleID|BedConfigID\n1|1\n1|2\n",
+    )
+    .unwrap();
+    fs::write(
+        folder.join("BedConfig.txt"),
+        "BedConfigID|BedTypeID|BedLengthID\n1|10|30\n",
+    )
+    .unwrap();
+    let db = RefDb::open_in_memory().unwrap();
+    let err = fitment_refdb::import_vcdb(&db, &folder).expect_err("Missing BedConfig 2");
+    assert!(format!("{err:#}").contains("BedConfig"));
+    assert_eq!(db.count_table("base_vehicle").unwrap(), 0);
+}
+
+#[test]
+fn cli_imports_check_all_table_dates_and_ignore_filename_case() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = copy_drop(root.path(), "pcdb");
+    fs::rename(
+        folder.join("Parts.txt"),
+        folder.join("2026-01-29_PARTS.txt"),
+    )
+    .unwrap();
+    fs::rename(
+        folder.join("Positions.txt"),
+        folder.join("20260129_Positions.txt"),
+    )
+    .unwrap();
+    let db = RefDb::open_in_memory().unwrap();
+    fitment_refdb::import_pcdb(&db, &folder).unwrap();
+    assert_eq!(
+        Dataset::Pcdb.release(&db.meta().unwrap()).as_deref(),
+        Some("2026-01-29")
+    );
+    fs::rename(
+        folder.join("CodeMaster.txt"),
+        folder.join("20260202_CodeMaster.txt"),
+    )
+    .unwrap();
+    assert!(fitment_refdb::import_pcdb(&db, &folder).is_err());
+    assert_eq!(
+        Dataset::Pcdb.release(&db.meta().unwrap()).as_deref(),
+        Some("2026-01-29")
+    );
+    assert!(inspect_source(&folder).is_err());
+}
+
+#[test]
+fn only_unambiguous_calendar_dates_are_usable_for_comparison() {
+    use fitment_refdb::normalize_date;
+    for invalid in [
+        "20-260129",
+        "2026--01-29",
+        "-20260129",
+        "20260229",
+        "2026-1-029",
+        "00000101",
+    ] {
+        assert_eq!(normalize_date(invalid), None, "{invalid}");
+    }
+    assert_eq!(normalize_date(" 20240229 ").as_deref(), Some("2024-02-29"));
+    let root = tempfile::tempdir().unwrap();
+    let zip = archive(root.path(), "vcdb", "2026-01-29");
+    assert_eq!(
+        inspect_source(&zip).unwrap().release.as_deref(),
+        Some("2026-01-29")
+    );
+}

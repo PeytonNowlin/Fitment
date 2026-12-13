@@ -38,6 +38,17 @@ struct EngineCombo {
     engine_version_id: Option<u32>,
 }
 
+const ENGINE_FIELDS: [&str; 8] = [
+    "engine_base_id",
+    "engine_designation_id",
+    "engine_vin_id",
+    "valves_id",
+    "fuel_type_id",
+    "aspiration_id",
+    "cylinder_head_type_id",
+    "engine_version_id",
+];
+
 pub fn load_lookup(conn: &Connection) -> Result<RefDbLookup> {
     eprintln!("fitment: loading reference data into memory…");
 
@@ -119,6 +130,19 @@ impl RefDbLookup {
             "transmission_id" => anyhow::ensure!(self.has_transmissions(),
                 "This catalog includes transmissions. Replace Vehicles with a set containing VehicleToTransmission.txt or run Basic instead."),
             "brake_type_id" => anyhow::bail!("Enhanced cannot verify a BrakeType without a front or rear position. Review the BrakeType field or run Basic instead."),
+            "sub_model_id" | "region_id" => {
+                let available = self.vehicle_rows.values().flatten().any(|row| {
+                    let value = if field == "region_id" { row.region_id } else { row.sub_model_id };
+                    value.is_some_and(|v| v > 0)
+                });
+                anyhow::ensure!(available, "Vehicle.txt has no usable {} values. Replace Vehicles (VCdb) or run Basic instead.", field_label(field));
+            }
+            key if ENGINE_FIELDS.contains(&key) => {
+                let available = self.engine_combos_by_bv.values().flatten().any(|combo| {
+                    combo.options().into_iter().any(|(name, value)| name == key && value.is_some_and(|v| v > 0))
+                });
+                anyhow::ensure!(available, "EngineConfig.txt has no usable {} values for these vehicles. Replace Vehicles (VCdb) or run Basic instead.", field_label(key));
+            }
             _ => self.equipment.require(field)?,
         }
         Ok(())
@@ -139,17 +163,7 @@ impl RefDbLookup {
             return false;
         }
 
-        let engine_attrs = [
-            "engine_base_id",
-            "engine_designation_id",
-            "engine_vin_id",
-            "valves_id",
-            "fuel_type_id",
-            "aspiration_id",
-            "cylinder_head_type_id",
-            "engine_version_id",
-        ];
-        let has_engine = engine_attrs
+        let has_engine = ENGINE_FIELDS
             .iter()
             .any(|k| attrs.get(*k).and_then(|v| *v).is_some());
         let transmission_id = attrs.get("transmission_id").and_then(|v| *v);
@@ -216,21 +230,32 @@ fn vehicle_row_matches(row: &VehicleRow, attrs: &BTreeMap<&str, Option<u32>>) ->
         && optional_attr_matches(attrs.get("region_id").and_then(|v| *v), row.region_id)
 }
 
+fn field_label(field: &str) -> String {
+    field.trim_end_matches("_id").replace('_', " ")
+}
+
+impl EngineCombo {
+    fn options(&self) -> [(&'static str, Option<u32>); 10] {
+        [
+            ("sub_model_id", self.sub_model_id),
+            ("region_id", self.region_id),
+            ("engine_base_id", self.engine_base_id),
+            ("engine_designation_id", self.engine_designation_id),
+            ("engine_vin_id", self.engine_vin_id),
+            ("valves_id", self.valves_id),
+            ("fuel_type_id", self.fuel_type_id),
+            ("aspiration_id", self.aspiration_id),
+            ("cylinder_head_type_id", self.cylinder_head_type_id),
+            ("engine_version_id", self.engine_version_id),
+        ]
+    }
+}
+
 fn engine_combo_matches(combo: &EngineCombo, attrs: &BTreeMap<&str, Option<u32>>) -> bool {
-    [
-        ("sub_model_id", combo.sub_model_id),
-        ("region_id", combo.region_id),
-        ("engine_base_id", combo.engine_base_id),
-        ("engine_designation_id", combo.engine_designation_id),
-        ("engine_vin_id", combo.engine_vin_id),
-        ("valves_id", combo.valves_id),
-        ("fuel_type_id", combo.fuel_type_id),
-        ("aspiration_id", combo.aspiration_id),
-        ("cylinder_head_type_id", combo.cylinder_head_type_id),
-        ("engine_version_id", combo.engine_version_id),
-    ]
-    .iter()
-    .all(|(name, db)| optional_attr_matches(attrs.get(*name).and_then(|v| *v), *db))
+    combo
+        .options()
+        .into_iter()
+        .all(|(name, db)| optional_attr_matches(attrs.get(name).copied().flatten(), db))
 }
 
 fn load_vehicle_rows(conn: &Connection) -> Result<HashMap<u32, Vec<VehicleRow>>> {

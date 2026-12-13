@@ -20,11 +20,23 @@ fn replace(
     dir: &Path,
     import: impl FnOnce(&Connection) -> Result<()>,
 ) -> Result<()> {
-    let primary = ascii::find_table_file(dir, kind.files()[0])?;
-    let release = [primary.as_path(), dir]
-        .iter()
-        .filter_map(|p| p.file_name())
-        .find_map(|s| date_in_name(&s.to_string_lossy()))
+    let mut dates = std::collections::BTreeSet::new();
+    let extra = crate::equipment::files().filter(|_| kind == Dataset::Vcdb);
+    for table in kind.files().iter().copied().chain(extra) {
+        if let Some(date) = ascii::optional_table_file(dir, table)?
+            .and_then(|p| date_in_name(&p.file_name()?.to_string_lossy()))
+        {
+            dates.insert(date);
+        }
+    }
+    ensure!(
+        dates.len() <= 1,
+        "{} contains tables from different releases.",
+        kind.label()
+    );
+    let release = dates
+        .pop_first()
+        .or_else(|| date_in_name(&dir.file_name()?.to_string_lossy()))
         .unwrap_or_default();
     db.with_conn(|conn| {
         let tx = conn.unchecked_transaction()?;
@@ -38,6 +50,7 @@ fn replace(
                 kind.label()
             );
         }
+        kind.verify_links(&tx)?;
         for (suffix, value) in [
             ("imported", dir.display().to_string()),
             ("release", release),

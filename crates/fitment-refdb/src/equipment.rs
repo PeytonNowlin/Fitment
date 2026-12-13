@@ -165,16 +165,24 @@ pub(crate) fn import(conn: &Connection, dir: &Path) -> Result<()> {
         // Only fixed identifiers from SOURCES enter SQL. User paths are parameters.
         let mut from = format!("read_csv(?, {READ_CSV_OPTS}) l");
         let mut vehicle = "l.VehicleID";
+        let mut unresolved = format!("l.{} IS NULL", source.key);
         if let Some(table) = source.table {
             paths_to_read.push(paths[table].to_string_lossy().into_owned());
             let key = source.key;
-            from.push_str(&format!(
-                " JOIN read_csv(?, {READ_CSV_OPTS}) c ON l.{key}=c.{key}"
-            ));
             if source.link == "Transmission.txt" {
-                from.push_str(" JOIN vehicle_to_transmission t ON t.transmission_id=CAST(l.TransmissionID AS INTEGER)");
+                // Start from the assigned transmissions. Unassigned rows in
+                // the dictionary should not affect catalog lookup coverage.
+                from = format!(
+                    "vehicle_to_transmission t LEFT JOIN {from}
+                     ON t.transmission_id=CAST(l.TransmissionID AS INTEGER)"
+                );
                 vehicle = "t.vehicle_id";
             }
+            from.push_str(&format!(
+                " LEFT JOIN read_csv(?, {READ_CSV_OPTS}) c
+                  ON CAST(l.{key} AS INTEGER)=CAST(c.{key} AS INTEGER)"
+            ));
+            unresolved = format!("c.{key} IS NULL");
         }
         let mut projection = ["NULL".to_string(), "NULL".to_string(), "NULL".to_string()];
         for (index, (col, _)) in source.fields.iter().enumerate() {
@@ -186,14 +194,22 @@ pub(crate) fn import(conn: &Connection, dir: &Path) -> Result<()> {
             projection[index] = format!("CAST({alias}.{col} AS INTEGER)");
         }
         let sql = format!(
-            "INSERT INTO vehicle_equipment SELECT DISTINCT v.vehicle_id, '{}', {} FROM {from}
-            JOIN vehicle v ON v.vehicle_id=CAST({vehicle} AS INTEGER)",
+            "INSERT INTO vehicle_equipment
+             SELECT DISTINCT CASE WHEN {unresolved} OR v.vehicle_id IS NULL
+                THEN error('Unresolved vehicle mapping') ELSE v.vehicle_id END,
+                '{}', {} FROM {from}
+             LEFT JOIN vehicle v ON v.vehicle_id=CAST({vehicle} AS INTEGER)",
             source.group,
             projection.join(", ")
         );
         let n = conn
             .execute(&sql, duckdb::params_from_iter(paths_to_read.iter()))
-            .with_context(|| format!("Cannot load {}. Check its ID columns.", source.link))?;
+            .with_context(|| {
+                format!(
+                    "Cannot load {}. Check the vehicle and {} links in this release.",
+                    source.link, source.key
+                )
+            })?;
         ensure!(n > 0, "No usable vehicle mappings in {}.", source.link);
     }
     Ok(())

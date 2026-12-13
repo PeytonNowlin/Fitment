@@ -59,6 +59,49 @@ impl Dataset {
         }
     }
 
+    /// Fail before validation if one good link hides a partially imported
+    /// mapping. An unassigned position (0) is not a reference to a position.
+    pub(crate) fn verify_links(self, conn: &duckdb::Connection) -> Result<()> {
+        let checks: &[(&str, &str)] = match self {
+            Self::Vcdb => &[
+                (
+                    "Vehicle.txt",
+                    "SELECT 1 FROM vehicle ANTI JOIN base_vehicle USING (base_vehicle_id)",
+                ),
+                (
+                    "VehicleToEngineConfig.txt",
+                    "SELECT 1 FROM vehicle_to_engine_config l
+                    LEFT JOIN vehicle v USING (vehicle_id)
+                    LEFT JOIN engine_config e USING (engine_config_id)
+                    WHERE v.vehicle_id IS NULL OR e.engine_config_id IS NULL",
+                ),
+                (
+                    "VehicleToTransmission.txt",
+                    "SELECT 1 FROM vehicle_to_transmission ANTI JOIN vehicle USING (vehicle_id)",
+                ),
+            ],
+            Self::Pcdb => &[(
+                "CodeMaster.txt",
+                "SELECT 1 FROM part_type_position m
+                    LEFT JOIN part_type p USING (part_type_id)
+                    LEFT JOIN position pos USING (position_id)
+                    WHERE (m.part_type_id > 0 AND p.part_type_id IS NULL)
+                    OR (m.position_id > 0 AND pos.position_id IS NULL)",
+            )],
+            Self::Qdb => &[],
+        };
+        for (name, sql) in checks {
+            let mut stmt = conn.prepare(&format!("{sql} LIMIT 1"))?;
+            let mut rows = stmt.query([])?;
+            ensure!(
+                rows.next()?.is_none(),
+                "{name} refers to missing records. Replace {} with one complete release or run Basic instead.",
+                self.label()
+            );
+        }
+        Ok(())
+    }
+
     // A nonempty table alone isn't sufficient. Mapping rows have to resolve.
     pub(crate) fn usable(self) -> &'static str {
         match self {
@@ -108,6 +151,7 @@ impl RefDb {
                 missing.push(kind.label());
                 continue;
             }
+            self.with_conn(|conn| kind.verify_links(conn))?;
             result.push(DatasetInfo {
                 kind,
                 release: kind.release(&meta),

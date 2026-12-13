@@ -177,3 +177,29 @@ fn an_empty_column_does_not_discredit_independent_fields_in_the_same_table() {
         .expect("All door counts are missing in this release");
     assert!(err.to_string().contains("BodyNumDoorsID"));
 }
+
+#[test]
+fn an_unpopulated_engine_attribute_is_a_setup_gap() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("local.duckdb");
+    let vc = vehicle_source(dir.path());
+    let cfg = vc.join("EngineConfig.txt");
+    let table = fs::read_to_string(&cfg).unwrap();
+    fs::write(
+        cfg,
+        format!("{}\n1|1|1|1|200||1|1|1\n", table.lines().next().unwrap()),
+    )
+    .unwrap();
+    install_set(&path, None, &[vc, mini("pcdb"), mini("qdb")]).unwrap();
+    let db = Arc::new(RefDb::open_read_only(&path).unwrap());
+    assert!(validate(dir.path(), db.clone(), "<EngineBase id='200'/>")
+        .unwrap()
+        .findings
+        .is_empty());
+    let result = validate(dir.path(), db, "<FuelType id='1'/>");
+    assert!(result
+        .err()
+        .expect("No fuel data")
+        .to_string()
+        .contains("EngineConfig.txt"));
+}

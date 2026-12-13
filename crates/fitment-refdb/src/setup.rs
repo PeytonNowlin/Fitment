@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use zip::ZipArchive;
 
 use crate::equipment::{self, TRANSMISSION_LINK};
+use crate::import::ascii::matches_table;
 const MAX_ENTRIES: usize = 10_000;
 const MAX_TABLE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
@@ -213,11 +214,7 @@ fn identify(name: &str) -> Option<(Dataset, &'static str)> {
     for kind in Dataset::ALL {
         let extra = equipment::files().filter(|_| kind == Dataset::Vcdb);
         for table in kind.files().iter().copied().chain(extra) {
-            if name.eq_ignore_ascii_case(table)
-                || name
-                    .rsplit_once('_')
-                    .is_some_and(|(_, suffix)| suffix.eq_ignore_ascii_case(table))
-            {
+            if matches_table(name, table) {
                 return Some((kind, table));
             }
         }
@@ -319,8 +316,16 @@ fn columns(table: &str) -> &'static [&'static str] {
 }
 
 pub fn normalize_date(s: &str) -> Option<String> {
-    let digits = s.trim().replace('-', "");
-    if digits.len() != 8 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+    let input = s.trim();
+    let digits = match input.as_bytes() {
+        [_, _, _, _, b'-', _, _, b'-', _, _] => input.replace('-', ""),
+        [..] if input.len() == 8 => input.to_owned(),
+        _ => return None,
+    };
+    if digits.len() != 8
+        || digits.starts_with("0000")
+        || !digits.bytes().all(|b| b.is_ascii_digit())
+    {
         return None;
     }
     let date = time::Date::from_calendar_date(
@@ -333,9 +338,22 @@ pub fn normalize_date(s: &str) -> Option<String> {
 }
 
 pub(crate) fn date_in_name(name: &str) -> Option<String> {
+    let bytes = name.as_bytes();
     let mut dates = name
-        .split(|c: char| !c.is_ascii_digit())
-        .filter_map(normalize_date);
+        .match_indices(|c: char| c.is_ascii_digit())
+        .filter(|(offset, _)| *offset == 0 || !bytes[offset - 1].is_ascii_digit())
+        .filter_map(|(start, _)| {
+            let length = if bytes.get(start + 4) == Some(&b'-') {
+                10
+            } else {
+                8
+            };
+            let end = start + length;
+            if bytes.get(end).is_some_and(u8::is_ascii_digit) {
+                return None;
+            }
+            normalize_date(name.get(start..end)?)
+        });
     let first = dates.next()?;
     dates.all(|d| d == first).then_some(first)
 }
