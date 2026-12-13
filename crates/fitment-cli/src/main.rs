@@ -125,7 +125,7 @@ struct ValidateCommand {
 fn cmd_validate(cmd: ValidateCommand) -> Result<ExitCode> {
     let output_format = OutputFormat::parse(&cmd.format).with_context(|| {
         format!(
-            "unknown format '{}', use human|json|ndjson|sarif",
+            "unknown format '{}', use human|csv|json|ndjson|sarif",
             cmd.format
         )
     })?;
@@ -146,7 +146,11 @@ fn cmd_validate(cmd: ValidateCommand) -> Result<ExitCode> {
             report.coverage.description()
         );
     }
-    print!("{}", format_report(&report, output_format)?);
+    if output_format == OutputFormat::Csv {
+        fitment_report::write_csv(&report, std::io::stdout().lock())?;
+    } else {
+        print!("{}", format_report(&report, output_format)?);
+    }
 
     if has_errors {
         Ok(ExitCode::from(1))

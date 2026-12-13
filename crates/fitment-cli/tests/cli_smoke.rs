@@ -317,3 +317,27 @@ fn explicit_basic_ignores_a_complete_set_while_refdb_alone_runs_enhanced() {
     std::fs::remove_file(path).unwrap();
     std::fs::remove_dir(dir).unwrap();
 }
+
+#[test]
+fn supplier_csv_gives_a_fix_and_coverage_without_local_paths_or_xml() {
+    let file = fixture("examples/brake-pads.xml");
+    let out = run(&["validate", file.to_str().unwrap(), "--format", "csv"]);
+    let csv = stdout_str(&out);
+    assert!(csv.contains("Missing vehicle"), "{csv}");
+    assert!(csv.contains("BP-205") && csv.contains("\"17\""));
+    assert!(csv.contains("Select the intended vehicle"));
+    assert!(csv.contains("Basic") && csv.contains("FIT005"));
+    assert!(!csv.contains("fixtures/") && !csv.contains("<App"));
+    assert_eq!(csv.lines().count(), 2);
+    assert_eq!(exit_code(&out), 1);
+}
+
+#[test]
+fn csv_treats_untrusted_part_numbers_as_text() {
+    let file = std::env::temp_dir().join(format!("formula-{}.xml", std::process::id()));
+    let xml = std::fs::read_to_string(fixture("examples/brake-pads.xml")).unwrap();
+    std::fs::write(&file, xml.replace("BP-205", "=1+1,&quot;test&quot;")).unwrap();
+    let out = run(&["validate", file.to_str().unwrap(), "--format", "csv"]);
+    std::fs::remove_file(file).unwrap();
+    assert!(stdout_str(&out).contains("\"'=1+1,\"\"test\"\"\""));
+}

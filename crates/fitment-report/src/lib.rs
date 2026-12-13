@@ -1,5 +1,7 @@
 //! Output formatters for Fitment validation results.
 
+mod handoff;
+pub use handoff::{advice, copy_issue, reference_detail, write_csv, Advice};
 mod human;
 mod json;
 mod sarif;
@@ -16,6 +18,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputFormat {
     Human,
+    Csv,
     Json,
     Ndjson,
     Sarif,
@@ -24,6 +27,7 @@ pub enum OutputFormat {
 impl OutputFormat {
     pub fn parse(s: &str) -> Option<Self> {
         match s.to_lowercase().as_str() {
+            "csv" => Some(Self::Csv),
             "human" => Some(Self::Human),
             "json" => Some(Self::Json),
             "ndjson" => Some(Self::Ndjson),
@@ -52,6 +56,11 @@ pub fn format_validation(
     report: &ValidationReport,
 ) -> anyhow::Result<String> {
     match format {
+        OutputFormat::Csv => {
+            let mut bytes = Vec::new();
+            write_csv(report, &mut bytes)?;
+            Ok(String::from_utf8(bytes)?)
+        }
         OutputFormat::Human => Ok(format_human(report)),
         OutputFormat::Json => Ok(format_json(report)?),
         OutputFormat::Ndjson => json::ndjson(&report.findings, Some(&report.coverage)),

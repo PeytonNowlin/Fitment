@@ -12,7 +12,7 @@ fitment validate catalog.xml [--mode basic|enhanced] [--refdb PATH] [--format FO
 |------|---------|-------------|
 | `--mode` | Basic | Basic never opens a database. Enhanced requires a complete set of all three datasets. Supplying `--refdb` alone explicitly selects Enhanced. |
 | `--refdb` | — | DuckDB reference database (VCdb/PCdb/Qdb) |
-| `--format` | `human` | `human`, `json`, `ndjson`, or `sarif` |
+| `--format` | `human` | `human`, `csv`, `json`, `ndjson`, or `sarif` |
 | `--severity` | `warning` | Minimum severity: `error`, `warning`, `info`, `all` |
 | `--suppress` | — | `.fitment-ignore` suppression file |
 | `--threads` | — | Rayon thread pool size |
@@ -20,6 +20,12 @@ fitment validate catalog.xml [--mode basic|enhanced] [--refdb PATH] [--format FO
 | `--summary` | off | Per-rule finding counts; JSON includes a `summary` object |
 
 Exit code `1` when any error-severity finding remains after suppression.
+
+### Share an issue with a supplier
+
+Run `fitment validate catalog.xml --format csv > review.csv` for the same supplier report available in the desktop app. Each row includes the part and application when known, a related application for pairs, a plain-language explanation, a suggested fix and the checks run or skipped. If there are no visible findings, one row still records coverage, filtering and exclusions.
+
+The CSV omits source paths, raw XML and reference records. Catalog text remains supplier data. Review the file before sharing it. Import part numbers and application IDs as text to keep leading zeros. Use JSON, NDJSON or SARIF only where diagnostic paths and messages are appropriate.
 
 ## Rule IDs
 
