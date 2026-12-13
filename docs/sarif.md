@@ -51,3 +51,7 @@ The run's `properties.coverage` identifies the selected mode, input ACES version
 rules version, checked and skipped rule IDs, and counts hidden by suppression
 or severity. A fail-fast run sets `stopped_early` and lists only FIT001 as checked.
 The original CLI format retains its snake_case keys for existing consumers.
+
+## Catalog differences
+
+The separate `diff --format json` command describes added, removed and modified applications. Only modified entries include `changed_fields`. A difference is independent of a validation finding and has no SARIF rule or severity. See [comparison matching](cli.md#compare-two-exports).

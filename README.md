@@ -47,7 +47,7 @@ Fitment targets a [documented subset of ACES 4.2](docs/cli.md#rule-ids). It can 
 # Check a file with the local reference set and retain a structured report.
 fitment validate catalog.xml --mode enhanced --refdb data.duckdb --format json --summary > report.json
 
-# Compare two exports.
+# Compare two exports, including repeated vehicle and position combinations.
 fitment diff previous.xml current.xml
 ```
 

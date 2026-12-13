@@ -1,0 +1,20 @@
+---
+source: crates/fitment-core/tests/diff_test.rs
+expression: diff
+---
+{
+  "added": [],
+  "removed": [],
+  "modified": [
+    {
+      "change": "modified",
+      "identity_key": "DUP-1|1001|500|",
+      "app_id": "1",
+      "part": "DUP-1",
+      "base_vehicle_id": 1001,
+      "changed_fields": [
+        "Quantity"
+      ]
+    }
+  ]
+}

@@ -104,7 +104,9 @@ If FIT005 already failed for the same app, FIT006 is not reported (the base vehi
 fitment diff old.xml new.xml [--format human|json]
 ```
 
-Reports added, removed, and modified applications by stable identity key.
+<a id="compare-two-exports"></a>
+
+Fitment groups by part, base vehicle, part type, position and qualifier set. Within each group it matches application IDs before pairing renumbered records. It keeps repeated variants, ignores XML line shifts and reports changes such as quantity, notes and engine options in `changed_fields`. A change to a grouping field appears as a removal and an addition. The comparison covers parsed application fields only. Header edits, formatting and the contents of unsupported extensions are outside its scope.
 
 ## Import commands
 
